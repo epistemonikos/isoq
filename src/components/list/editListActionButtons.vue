@@ -12,7 +12,7 @@
           variant="outline-secondary"
           block
           @click="exportToWord()">
-          Export to MS-Word
+          {{ $t('actionButtons.export') }} {{ $t('actionButtons.to_ms_word') }}
         </b-button>
     </b-col>
     <b-col
@@ -24,7 +24,7 @@
           @click="print"
           variant="outline-info"
           block>
-          Print or save as PDF
+          {{ $t('publish.print_pdf') }}
         </b-button>
     </b-col>
     <b-col
@@ -37,7 +37,7 @@
           variant="primary"
           v-b-tooltip:editButton.top="'Click to edit'"
           block>
-          Edit
+          {{ $t('common.edit') }}
         </b-button>
     </b-col>
   </b-row>
@@ -45,12 +45,12 @@
 </template>
 
 <script>
-import { saveAs } from 'file-saver'
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableCell, TableRow, WidthType, VerticalAlign, BorderStyle, PageOrientation } from 'docx'
-import { displayExplanation } from '../utils/commons'
+import { exportToWord } from '../../services/wordExportService'
+import printFooterMixin from '@/mixins/printFooterMixin'
 
 export default {
   name: 'editListActionsButtons',
+  mixins: [printFooterMixin],
   props: {
     mode: String,
     permission: Boolean,
@@ -63,682 +63,75 @@ export default {
     characteristicStudies: Object,
     methodologicalAssessments: Object,
     extractedData: Object,
-    license: String
+    license: String,
+    // Lo que muestran las tablas de la worksheet (filtro de columnas, búsqueda), por tabla:
+    // `{ characteristics, methodological, extracted }`. El Word lo sigue (#416).
+    tableViews: Object
   },
   methods: {
+    /** printFooterMixin: el pie del PDF, el mismo del Word (#416). */
+    printFooterSource: function () {
+      return this.project && this.project.id
+        ? { project: this.project, findingNumber: this.evidenceProfile && this.evidenceProfile[0] && this.evidenceProfile[0].displayNumber }
+        : null
+    },
     changeMode: function () {
       this.$emit('changeMode')
     },
-    displaySelectedOption: function (option) {
-      if (option === null) {
-        return ''
-      } else if (option >= 0) {
-        return this.selectOptions[option].text
-      } else {
-        return ''
-      }
-    },
-    displayLevelConfidence: function (option) {
-      if (option !== null) {
-        return this.levelConfidence[option].text
-      }
-      return ''
-    },
-    exportToWord: function () {
-      const filename = (this.project.name + ' - GRADE-CERQual Assessment Worksheet' || 'GRADE-CERQual Assessment Worksheet') + '.doc'
-      const doc = new Document({
-        creator: 'Epistemonikos',
-        description: 'GRADE-CERQual Assessment Worksheet',
-        sections: [
-          {
-            properties: {
-              page: {
-                margin: {
-                  top: 720,
-                  right: 720,
-                  bottom: 720,
-                  left: 720
-                },
-                size: {
-                  orientation: PageOrientation.PORTRAIT
-                }
-              }
-            },
-            children: [
-              new Paragraph({
-                heading: HeadingLevel.HEADING_2,
-                children: [
-                  new TextRun({
-                    text: this.project.name,
-                    size: 24,
-                    font: { name: 'Times New Roman' },
-                    color: '000000'
-                  })
-                ]
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                heading: HeadingLevel.HEADING_1,
-                children: [
-                  new TextRun({
-                    text: 'GRADE-CERQual Assessment Worksheet',
-                    bold: true,
-                    size: 28,
-                    color: '000000'
-                  })
-                ]
-              }),
-              new Paragraph(''),
-              new Paragraph({
-                alignment: AlignmentType.LEFT,
-                heading: HeadingLevel.HEADING_1,
-                children: [
-                  new TextRun({
-                    text: 'Evidence Profile',
-                    bold: true,
-                    size: 24,
-                    color: '000000'
-                  })
-                ]
-              }),
-              new Paragraph(''),
-              new Table({
-                borders: {
-                  top: {
-                    size: 1,
-                    color: '000000',
-                    style: BorderStyle.SINGLE
-                  },
-                  bottom: {
-                    size: 1,
-                    color: '000000',
-                    style: BorderStyle.SINGLE
-                  },
-                  left: {
-                    size: 1,
-                    color: '000000',
-                    style: BorderStyle.SINGLE
-                  },
-                  right: {
-                    size: 1,
-                    color: '000000',
-                    style: BorderStyle.SINGLE
-                  },
-                  insideHorizontal: {
-                    size: 1,
-                    color: '000000',
-                    style: BorderStyle.SINGLE
-                  },
-                  insideVertical: {
-                    style: BorderStyle.NONE
-                  }
-                },
-                width: {
-                  size: '100%',
-                  type: WidthType.PERCENTAGE
-                },
-                rows: [
-                  new TableRow({
-                    children: [
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '2%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: '#',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '28%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'Summarized Review Finding',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '12%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'Methodological limitations',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '12%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'Coherence',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '12%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'Adequacy',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '12%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'Relevance',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '12%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'GRADE-CERQual assessment of confidence',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        verticalAlign: VerticalAlign.CENTER,
-                        shading: {
-                          fill: '#EEEEEE'
-                        },
-                        width: {
-                          size: '10%',
-                          type: WidthType.PERCENTAGE
-                        },
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: 'References',
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      })
-                    ]
-                  }),
-                  new TableRow({
-                    children: [
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.evidenceProfile[0].isoqf_id,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.evidenceProfile[0].name,
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.displaySelectedOption(this.evidenceProfile[0].methodological_limitations.option),
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          }),
-                          new Paragraph(''),
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: displayExplanation('methodological-limitations', this.evidenceProfile[0].methodological_limitations.option, this.evidenceProfile[0].methodological_limitations.explanation),
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.displaySelectedOption(this.evidenceProfile[0].coherence.option),
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          }),
-                          new Paragraph(''),
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: displayExplanation('coherence', this.evidenceProfile[0].coherence.option, this.evidenceProfile[0].coherence.explanation), // (this.evidenceProfile[0].coherence.explanation.length) ? this.evidenceProfile[0].coherence.explanation : '',
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.displaySelectedOption(this.evidenceProfile[0].adequacy.option),
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          }),
-                          new Paragraph(''),
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: displayExplanation('adequacy', this.evidenceProfile[0].adequacy.option, this.evidenceProfile[0].adequacy.explanation), // (this.evidenceProfile[0].adequacy.explanation.length) ? this.evidenceProfile[0].adequacy.explanation : '',
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.displaySelectedOption(this.evidenceProfile[0].relevance.option),
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          }),
-                          new Paragraph(''),
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: displayExplanation('relevance', this.evidenceProfile[0].relevance.option, this.evidenceProfile[0].relevance.explanation), // (this.evidenceProfile[0].relevance.explanation.length) ? this.evidenceProfile[0].relevance.explanation : '',
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: this.displayLevelConfidence(this.evidenceProfile[0].cerqual.option),
-                                bold: true,
-                                size: 22
-                              })
-                            ]
-                          }),
-                          new Paragraph(''),
-                          new Paragraph({
-                            children: [
-                              new TextRun({
-                                text: (this.evidenceProfile[0].cerqual.explanation.length) ? this.evidenceProfile[0].cerqual.explanation : '',
-                                size: 22
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      new TableCell({
-                        children: [
-                          ...this.generateReferences()
-                        ]
-                      })
-                    ]
-                  })
-                ]
-              })
-            ]
-          },
-          {
-            properties: {
-              page: {
-                margin: {
-                  top: 720,
-                  right: 720,
-                  bottom: 720,
-                  left: 720
-                },
-                size: {
-                  orientation: PageOrientation.LANDSCAPE
-                }
-              }
-            },
-            children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: 'Characteristics of Studies',
-                    size: 24,
-                    bold: true
-                  })
-                ]
-              }),
-              this.generateTable(JSON.parse(JSON.stringify(this.characteristicStudies)))
-            ]
-          },
-          {
-            properties: {
-              page: {
-                margin: {
-                  top: 720,
-                  right: 720,
-                  bottom: 720,
-                  left: 720
-                },
-                size: {
-                  orientation: PageOrientation.LANDSCAPE
-                }
-              }
-            },
-            children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: 'Methodological Assessments',
-                    size: 24,
-                    bold: true
-                  })
-                ]
-              }),
-              this.generateTable(JSON.parse(JSON.stringify(this.methodologicalAssessments)))
-            ]
-          },
-          {
-            properties: {
-              page: {
-                margin: {
-                  top: 720,
-                  right: 720,
-                  bottom: 720,
-                  left: 720
-                },
-                size: {
-                  orientation: PageOrientation.LANDSCAPE
-                }
-              }
-            },
-            children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: 'Extracted Data',
-                    size: 24,
-                    bold: true
-                  })
-                ]
-              }),
-              this.generateTable(JSON.parse(JSON.stringify(this.extractedData))),
-              new Paragraph({
-                heading: HeadingLevel.HEADING_2,
-                children: [
-                  new TextRun({
-                    text: Object.prototype.hasOwnProperty.call(this.project, 'license_type') ? this.license : '',
-                    size: 20,
-                    font: { name: 'Times New Roman' },
-                    color: '000000'
-                  })
-                ]
-              })
-            ]
-          }
-        ]
-      })
+    exportToWord: async function () {
+      const clone = (value, fallback) => JSON.parse(JSON.stringify(value || fallback))
+      const filename = (this.project.name || '') + ' - GRADE-CERQual Assessment Worksheet.docx'
 
-      Packer.toBlob(doc).then(blob => {
-        saveAs(blob, filename)
-      })
-    },
-    generateTable: function (data) {
-      return new Table({
-        borders: {
-          top: {
-            size: 1,
-            color: '000000',
-            style: BorderStyle.SINGLE
-          },
-          bottom: {
-            size: 1,
-            color: '000000',
-            style: BorderStyle.SINGLE
-          },
-          left: {
-            size: 1,
-            color: '000000',
-            style: BorderStyle.SINGLE
-          },
-          right: {
-            size: 1,
-            color: '000000',
-            style: BorderStyle.SINGLE
-          },
-          insideHorizontal: {
-            size: 1,
-            color: '000000',
-            style: BorderStyle.SINGLE
-          },
-          insideVertical: {
-            style: BorderStyle.NONE
-          }
-        },
-        width: {
-          size: '100%',
-          type: WidthType.PERCENTAGE
-        },
-        rows: [
-          this.generateHeaderRow(JSON.parse(JSON.stringify(data.fields))),
-          ...this.generateBodyRow(JSON.parse(JSON.stringify(data.items)), JSON.parse(JSON.stringify(data.fields)))
-        ]
-      })
-    },
-    generateHeaderRow: function (data) {
-      return new TableRow({
-        tableHeader: true,
-        children: [
-          ...this.generateCell(data)
-        ]
-      })
-    },
-    generateBodyRow: function (data, fields) {
-      return data.map((item) => {
-        return new TableRow({
-          children: [
-            ...this.prepareBodyCell(item, fields)
-          ]
-        })
-      })
-    },
-    generateCell: function (data) {
-      let headers = []
-      for (let d of data) {
-        if (d.key !== 'ref_id' && d.key !== 'actions') {
-          headers.push(d)
-        }
+      // #416: lo exportado es lo que se ve. Cada tabla con buscador manda sus filas visibles
+      // y su búsqueda (para la nota del documento); sin búsqueda, la tabla entera.
+      const views = this.tableViews || {}
+      const searched = (table, view) => {
+        const copy = clone(table, {})
+        const active = !!(view && view.search && Array.isArray(view.items))
+        if (active) copy.items = clone(view.items, [])
+        return [copy, active ? { search: view.search, shown: view.shown, total: view.total } : null]
       }
-      const length = headers.length
-      const size = 100 / length
-      return headers.map((content) => {
-        return new TableCell({
-          verticalAlign: VerticalAlign.CENTER,
-          width: {
-            size: size.toString() + '%',
-            type: WidthType.PERCENTAGE
-          },
-          children: [
-            this.generateParagraph(content, true)
-          ]
-        })
-      })
-    },
-    prepareBodyCell: function (item, fields) {
-      const cells = []
-      for (const field of fields) {
-        if (field.key !== 'ref_id' && field.key !== 'actions') {
-          const isBold = field.key === 'authors'
-          const text = item[field.key] || ' '
-          cells.push(this.generateBodyCell(text, isBold, 20))
-        }
+      const [extractedData, extractedView] = searched(this.extractedData, views.extracted)
+
+      if (this.project.use_camelot) {
+        await exportToWord(this.project, {
+          evidenceProfile: clone(this.evidenceProfile, []),
+          characteristicStudies: clone(this.characteristicStudies, {}),
+          methodologicalAssessments: clone(this.methodologicalAssessments, {}),
+          extractedData,
+          extractedView,
+          selectOptions: clone(this.selectOptions, []),
+          levelConfidence: clone(this.levelConfidence, []),
+          references: clone(this.list.fullreferences, []),
+          list: clone(this.list, {}),
+          license: this.license,
+          // Columnas ocultas y comentarios de la tabla CAMELOT de Characteristics.
+          characteristicsView: views.characteristics || null,
+          // Quien exporta desde acá es del equipo: todas las tablas (ver includesStudyTables).
+          includeStudyTables: true
+        }, { filename, strategy: 'camelot' })
+        return
       }
-      return cells
-    },
-    generateBodyCell: function (data, isBold, size) {
-      return new TableCell({
-        children: [
-          this.generateParagraph(data, isBold, size)
-        ]
-      })
-    },
-    generateParagraph: function (data, isBold, size) {
-      return new Paragraph({
-        children: [
-          this.generateText(data, isBold, size)
-        ]
-      })
-    },
-    generateText: function (data, isBold = false, size = 20) {
-      if (Object.prototype.hasOwnProperty.call(data, 'label')) {
-        return new TextRun({
-          text: data.label,
-          bold: isBold,
-          size: size
-        })
-      } else {
-        return new TextRun({
-          text: data,
-          bold: isBold,
-          size: size
-        })
-      }
-    },
-    generateReferences: function () {
-      const allReferences = JSON.parse(JSON.stringify(this.references))
-      const listReferences = JSON.parse(JSON.stringify(this.list.references))
-      let epReferences = []
-      for (let reference of allReferences) {
-        if (listReferences.indexOf(reference.id) !== -1) {
-          epReferences.push(reference.content)
-        }
-      }
-      let arr = []
-      for (let epr of epReferences) {
-        arr.push(new Paragraph({
-          children: [
-            new TextRun({
-              text: epr,
-              size: 16
-            })
-          ]
-        })
-        )
-      }
-      return arr
+
+      // Sin CAMELOT: el mismo Worksheet que la vista compartida (previewContentWorksheet),
+      // pero con las tablas de los Pasos 3/4 y los datos extraídos siempre: quien exporta
+      // desde acá es del equipo, no un lector público.
+      const evidenceProfile = this.evidenceProfile && this.evidenceProfile.length ? this.evidenceProfile[0] : {}
+      const [characteristicsStudies, characteristicsView] = searched(this.characteristicStudies, views.characteristics)
+      const [methodologicalAssessments, methodologicalView] = searched(this.methodologicalAssessments, views.methodological)
+      await exportToWord(this.project, {
+        evidenceProfile: clone(evidenceProfile, {}),
+        characteristicsStudies,
+        characteristicsView,
+        methodologicalAssessments,
+        methodologicalView,
+        extractedData,
+        extractedView,
+        references: clone(this.list.fullreferences, []),
+        list: clone(this.list, {}),
+        findings: [{ ...clone(this.list, {}), evidence_profile: clone(evidenceProfile, {}) }],
+        includeStudyTables: true
+      }, { filename, strategy: 'worksheet' })
     },
     print: function () {
       window.print()

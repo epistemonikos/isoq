@@ -1,194 +1,154 @@
 <template>
   <div>
-    <h4>STEP 1: Upload the <b>references</b> for your included studies (required)</h4>
+    <h4 v-html="$t('references.step_title')"></h4>
     <p class="font-weight-light">
-    You must import only the references for your final list of included studies
+      {{ $t('references.must_import') }}
     </p>
 
     <!-- Incomplete operation recovery message -->
-    <b-alert
-      v-if="showRestorePrompt"
-      show
-      variant="info"
-      dismissible>
-      <h5>Incomplete upload detected</h5>
-      <p>We found a previous upload that didn't complete. Would you like to restore it?</p>
-      <b-button
-        variant="outline-primary"
-        class="mr-2"
-        @click="restoreSavedProgress">
-        Yes, restore my upload
+    <b-alert v-if="showRestorePrompt" show variant="info" dismissible>
+      <h5>{{ $t('references.incomplete_upload') }}</h5>
+      <p>{{ $t('references.restore_upload') }}</p>
+      <b-button variant="outline-primary" class="mr-2" @click="restoreSavedProgress">
+        {{ $t('references.restore_yes') }}
       </b-button>
-      <b-button
-        variant="outline-secondary"
-        @click="clearSavedProgress">
-        No, start new
+      <b-button variant="outline-secondary" @click="clearSavedProgress">
+        {{ $t('references.start_new') }}
       </b-button>
     </b-alert>
 
-    <!-- Progreso de carga por lotes -->
-    <!-- <b-alert
-      v-if="uploadProgress"
-      show
-      variant="info">
-      <strong>Upload progress:</strong> {{uploadProgress}}
-    </b-alert> -->
-
     <b-card no-body>
       <b-tabs id="import-data" card>
-        <b-tab title="File upload" active>
+        <b-tab :title="$t('references.file_upload')" active>
           <b-row>
-            <b-col
-              cols="12">
-              <videoHelp txt="File upload" tag="h4" urlId="449247762"></videoHelp>
+            <b-col cols="12">
+              <videoHelp :txt="$t('references.file_upload')" tag="h4" urlId="449247762"></videoHelp>
             </b-col>
           </b-row>
           <p class="font-weight-light">
-            <b>STEP 1:</b> Export the references for your included studies from your reference management software (e.g. Endnote). You must select RIS as the output style.
+            {{ $t('references.export_step') }}
           </p>
           <p class="font-weight-light">
-            <b>STEP 2:</b> Import the .ris/.txt file into iSoQ.
+            {{ $t('references.import_step') }}
           </p>
-          <b-form-file
-            id="input-ris-file-key"
-            ref="file-input"
-            plain
-            :disabled="!checkPermissions"
+          <b-form-file id="input-ris-file-key" ref="file-input" plain :disabled="!canEdit || !isOnline"
+            v-b-tooltip.hover :title="isOnline ? '' : $t('offline.action_disabled')"
             @change="loadRefs($event)"></b-form-file>
-          <b-button
-            block
-            :disabled="(fileReferences.length >= 1) ? false : true"
-            class="mt-2"
-            variant="success"
+          <b-button block :disabled="((fileReferences.length >= 1) ? false : true) || !isOnline" v-b-tooltip.hover
+            :title="isOnline ? '' : $t('offline.action_disabled')" class="mt-2" variant="success"
             @click="saveReferences()">
-            Upload
+            {{ $t('common.upload') }}
           </b-button>
           <p>
-              Reminder: If you later add studies to your review, you can do a second import of these and they will be added to your existing list.
+            {{ $t('references.reminder') }}
           </p>
-
-          <!-- Preview message and table -->
-          <!-- <div v-if="fileReferences.length > 0">
-            <b-alert show variant="info" class="mt-3">
-              <strong>Preview only:</strong> This is a preview of the references that will be uploaded. Click the Upload button to save them to the system.
-            </b-alert>
-
-            <b-table
-              sort-by="authors"
-              :items="fileReferences"
-              :fields="tableFields"
-              hover
-              striped
-              responsive
-              class="mt-3">
-            </b-table>
-          </div> -->
+          <b-alert
+            v-if="uploadResult"
+            :variant="uploadResult.saved === 0 && uploadResult.duplicates > 0 ? 'warning' : 'success'"
+            dismissible
+            show
+            @dismissed="uploadResult = null"
+          >
+            {{ $t('references.upload_result', { saved: uploadResult.saved, duplicates: uploadResult.duplicates }) }}
+            <span
+              v-if="uploadResult.duplicates > 0"
+              class="ml-2"
+              style="cursor:pointer; text-decoration:underline"
+              @click="showDuplicates = !showDuplicates"
+            >
+              {{ showDuplicates ? $t('common.hide') : $t('common.show') }}
+            </span>
+            <ul v-if="uploadResult.duplicates > 0 && showDuplicates" class="mt-2 mb-0">
+              <li v-for="(dup, i) in uploadResult.duplicate_list" :key="i">
+                <strong>{{ dup.title }}</strong>
+                <br><small>{{ dup.authors }} ({{ dup.year }})</small>
+              </li>
+            </ul>
+          </b-alert>
         </b-tab>
-        <b-tab title="Import from PubMed">
+        <b-tab :title="$t('references.import_pubmed')">
           <b-row>
-            <b-col
-              cols="12">
-                <videoHelp txt="Import from PubMed" tag="h4" urlId="449248998"></videoHelp>
+            <b-col cols="12">
+              <videoHelp :txt="$t('references.import_pubmed')" tag="h4" urlId="449248998"></videoHelp>
             </b-col>
           </b-row>
           <b-row>
-            <b-col
-              sm="6">
+            <b-col sm="6">
               <p class="font-weight-light">
-                You can import individual references from PubMed by pasting the references PMID below. The PMID is the 8-digit identification number appearing at the end of the web address for the article on PubMed. Add one PMID per line below and click Find.
+                {{ $t('references.pubmed_instructions') }}
               </p>
-              <b-form-textarea
-                v-model="pubmed_request"
-                placeholder="Ej: 17253524"
-                rows="6"
+              <b-form-textarea v-model="pubmed_request" :placeholder="$t('references.pmid_example')" rows="6"
                 max-rows="100"></b-form-textarea>
-              <b-button
-                v-if="checkPermissions && !btnSearchPubMed && pubmed_request.length"
-                id="btnEpisteRequest"
-                class="mt-2"
-                block
-                variant="outline-primary"
-                @click="PubmedRequest">Find</b-button>
-              <b-button
-                v-if="checkPermissions && (pubmed_requested.length || pubmedErrorImported.length)"
-                :disabled="btnCleanDisabled"
-                class="mt-1"
-                block
-                variant="outline-secondary"
-                @click="PubmedRequestClean">Clean</b-button>
+              <b-button v-if="canEdit && !btnSearchPubMed && pubmed_request.length" id="btnEpisteRequest" class="mt-2"
+                block variant="outline-primary" :disabled="!isOnline" v-b-tooltip.hover
+                :title="isOnline ? '' : $t('offline.action_disabled')" @click="PubmedRequest">{{ $t('common.find')
+                }}</b-button>
+              <b-button v-if="canEdit && (pubmed_requested.length || pubmedErrorImported.length)"
+                :disabled="btnCleanDisabled" class="mt-1" block variant="outline-secondary"
+                @click="PubmedRequestClean">{{ $t('common.clean') }}</b-button>
             </b-col>
-            <b-col
-              sm="6">
-              <template
-                v-if="pubmed_loading">
+            <b-col sm="6">
+              <template v-if="pubmed_loading">
                 <div class="text-center text-danger my-2">
                   <b-spinner class="align-middle"></b-spinner>
-                  <strong>Loading...</strong>
+                  <strong>{{ $t('common.loading') }}</strong>
                 </div>
               </template>
-              <template
-                v-else-if="pubmed_error">
+              <template v-else-if="pubmed_error">
                 <p class="font-weight-light">
-                  The reference could not be reached, try again or using other ID
-                  </p>
+                  {{ $t('references.ref_not_found') }}
+                </p>
               </template>
               <template v-else>
+                <b-alert class="mt-2" variant="info" :show="pubmed_batch_feedback !== null" dismissible
+                  @dismissed="pubmed_batch_feedback = null">
+                  {{ pubmed_batch_feedback }}
+                </b-alert>
                 <template v-if="pubmed_requested.length">
-                  <p>Select the references to import</p>
+                  <p>{{ $t('references.select_to_import') }}</p>
                   <ul class="list-unstyled">
                     <li v-for="(r, index) in pubmed_requested" :key="index">
-                      <b-form-checkbox
-                        :id="`checkbox-${index}`"
-                        v-model="pubmed_selected"
-                        :name="`checkbox-${index}`"
-                        :value="index"
-                        :disabled="r.disabled">
-                          {{ r.title }}
+                      <b-form-checkbox :id="`checkbox-${index}`" v-model="pubmed_selected" :name="`checkbox-${index}`"
+                        :value="index" :disabled="r.disabled">
+                        {{ r.title }}
                       </b-form-checkbox>
                     </li>
                   </ul>
                 </template>
                 <template v-if="pubmedErrorImported.length">
-                  <p>The following PubMed IDs are invalid</p>
+                  <p>{{ $t('references.invalid_pmids') }}</p>
                   <ul v-for="(id, index) in pubmedErrorImported" :key="index">
                     <li>{{ id }}</li>
                   </ul>
                 </template>
-                <b-button
-                  v-if="pubmed_selected.length && checkPermissions"
-                  variant="outline-success"
-                  block
-                  @click="importReferences()">Import references</b-button>
+                <b-button v-if="pubmed_selected.length && canEdit" variant="outline-success" block :disabled="!isOnline"
+                  v-b-tooltip.hover :title="isOnline ? '' : $t('offline.action_disabled')" @click="importReferences">{{
+                    $t('references.import_references') }}</b-button>
               </template>
             </b-col>
           </b-row>
         </b-tab>
       </b-tabs>
     </b-card>
-    <b-row
-      class="mt-3 mb-3">
-      <b-col
-        cols="12">
-        <b-card
-          bg-variant="light">
-          <template
-            v-if="loadReferences">
+    <b-row class="mt-3 mb-3">
+      <b-col cols="12">
+        <b-card bg-variant="light">
+          <template v-if="loadReferences">
             <div class="text-center text-danger my-2">
               <b-spinner class="align-middle"></b-spinner>
-              <strong>Loading...</strong>
+              <strong>{{ $t('common.loading') }}</strong>
             </div>
           </template>
           <template v-else>
             <b-row v-if="!references.length">
-              <b-col
-                cols="12">
-                <p class="text-center my-0">No references have been uploaded</p>
+              <b-col cols="12">
+                <p class="text-center my-0">{{ $t('references.no_references') }}</p>
               </b-col>
             </b-row>
             <b-row v-else>
-              <b-col
-                cols="12">
-                <p class="text-center my-0">You have <b>{{ references.length }}</b> references loaded listed below</p>
+              <b-col cols="12">
+                <p class="text-center my-0" v-html="$t('references.references_loaded', { count: references.length })">
+                </p>
               </b-col>
             </b-row>
           </template>
@@ -198,85 +158,69 @@
     <b-row v-if="references.length">
       <b-col>
         <b-card>
-        <template v-if="appearMsgRemoveReferences">
-          <b-row>
-            <b-col
-              cols="12">
-              <p class="alert text-danger">This action will delete all the references and all the data linked to them, including Characteristics of Studies Table, Methodological Limitations Table, Extracted Data tables, and all the GRADE-CERQual assessments in the Evidence Profile and Summary of Qualitative Findings Table.<br><b>Are you sure you want to delete all the references?</b></p>
-            </b-col>
-          </b-row>
-          <b-row align-h="center">
-            <b-col
-              cols="3">
-              <b-button
-                block
-                @click="removeAllReferences"
-                variant="outline-danger">
-                Yes
-              </b-button>
-            </b-col>
-            <b-col
-              cols="3">
-              <b-button
-                block
-                @click="appearMsgRemoveReferences = false"
-                variant="outline-success">
-                No
-              </b-button>
-            </b-col>
-          </b-row>
-        </template>
-        <template v-else>
-          <b-table
-            sort-by="authors"
-            responsive
-            hover
-            bordered
-            borderless
-            striped
-            :fields="fields_references_table"
-            :items="references"
-            head-variant="light"
-            outlined>
-            <template v-slot:cell(action)="data">
-              <b-button
-                v-if="checkPermissions"
-                variant="outline-danger"
-                @click="data.toggleDetails">
-                <font-awesome-icon
-                  icon="trash"></font-awesome-icon>
-              </b-button>
-            </template>
-            <template v-slot:row-details="data">
-              <b-card>
-                <p>You are about to exclude a study from your review. This will delete it, and all associated information, from all tables in iSoQ. If you exclude this study please remember to redo your GRADE-CERQual assessments for all review findings that it supported.</p>
-                <p>{{ findRelatedFindings(data.item.id) }}</p>
-                <p>Are you sure you want to delete this reference?</p>
-                <div>
-                  <b-row align-h="center">
-                    <b-col cols="3">
-                      <b-button
-                        block
-                        variant="outline-success"
-                        @click="data.toggleDetails">No</b-button>
-                    </b-col>
-                    <b-col cols="3">
-                      <b-button
-                        block
-                        variant="outline-danger"
-                        @click="confirmRemoveReferenceById(data.item.id)">Yes</b-button>
-                    </b-col>
-                  </b-row>
-                </div>
-              </b-card>
-            </template>
-          </b-table>
-          <div v-if="checkPermissions" class="mt-2">
-            <b-button
-            @click="confirmRemoveAllReferences($event)"
-              >Delete all references</b-button>
-          </div>
-        </template>
+          <template v-if="appearMsgRemoveReferences">
+            <b-row>
+              <b-col cols="12">
+                <p class="alert text-danger" v-html="$t('references.delete_all_warning')"></p>
+                <p v-if="deleteAllRevertsPrivate" class="text-danger" data-test="delete-reverts-private">
+                  {{ $t('references.delete_reverts_private') }}
+                </p>
+                <b-alert v-if="referencesInUse.count" show variant="warning" data-test="refs-in-use">
+                  {{ $t('references.delete_all_in_use', { count: referencesInUse.count, names: referencesInUse.names.join(', ') }) }}
+                </b-alert>
+              </b-col>
+            </b-row>
+            <b-row align-h="center">
+              <b-col cols="3">
+                <b-button block @click="removeAllReferences" variant="outline-danger">
+                  {{ $t('common.yes') }}
+                </b-button>
+              </b-col>
+              <b-col cols="3">
+                <b-button block @click="appearMsgRemoveReferences = false" variant="outline-success">
+                  {{ $t('common.no') }}
+                </b-button>
+              </b-col>
+            </b-row>
+          </template>
+          <template v-else>
+            <b-table sort-by="authors" responsive hover bordered borderless striped
+              :fields="translatedReferencesTableFields" :items="references" head-variant="light" outlined>
+              <template v-slot:cell(action)="data">
+                <b-button v-if="canEdit" variant="outline-danger" @click="toggleRemoveConfirmation(data)">
+                  <font-awesome-icon icon="trash"></font-awesome-icon>
+                </b-button>
+              </template>
+              <template v-slot:row-details="data">
+                <b-card>
+                  <p>{{ $t('references.exclude_study_warning') }}</p>
+                  <p>{{ findRelatedFindings(data.item.id) }}</p>
+                  <b-alert v-if="holdersOf(data.item.id).length" show variant="warning" data-test="ref-in-use">
+                    {{ $t('references.in_use_by', { names: holdersOf(data.item.id).join(', ') }) }}
+                  </b-alert>
+                  <p v-if="revertsPrivateByRef[data.item.id]" class="text-danger" data-test="delete-reverts-private">
+                    {{ $t('references.delete_reverts_private') }}
+                  </p>
+                  <p>{{ $t('references.confirm_delete') }}</p>
+                  <div>
+                    <b-row align-h="center">
+                      <b-col cols="3">
+                        <b-button block variant="outline-success" @click="data.toggleDetails">{{ $t('common.no')
+                        }}</b-button>
+                      </b-col>
+                      <b-col cols="3">
+                        <b-button block variant="outline-danger" @click="confirmRemoveReferenceById(data.item.id)">{{
+                          $t('common.yes') }}</b-button>
+                      </b-col>
+                    </b-row>
+                  </div>
+                </b-card>
+              </template>
+            </b-table>
+            <div v-if="canEdit" class="mt-2">
+              <b-button @click="confirmRemoveAllReferences($event)">{{ $t('references.delete_all') }}</b-button>
+            </div>
+          </template>
         </b-card>
       </b-col>
     </b-row>
@@ -284,18 +228,34 @@
 </template>
 
 <script>
-import axios from 'axios'
+import Api from '@/utils/Api'
+import { writeErrorMessageKey } from '@/utils/writeErrors'
+import Commons from '@/utils/commons'
+import LockService from '@/services/lockService'
+import { studyHolders } from '@/utils/referenceDeleted'
+import { publicationImpactOfDeletingReferences } from '@/utils/publishRules'
+import { fetchPublicationState, publicationCheckErrorKey } from '@/utils/publicationState'
 const videoHelp = () => import('@/components/videoHelp.vue')
 
 export default {
+  name: 'UploadReferences',
   props: {
-    checkPermissions: Boolean,
+    canEdit: Boolean,
     loadReferences: Boolean,
     references: Array,
     episteResponse: Array,
     lists: Array,
     charsOfStudies: Object,
-    methodologicalTableRefs: Object
+    methodologicalTableRefs: Object,
+    useCamelot: {
+      type: Boolean,
+      default: false
+    },
+    // El sondeo de locks de viewProject (cada 15 s): quién está usando cada estudio.
+    activeRefLocks: {
+      type: Array,
+      default: () => []
+    }
   },
   components: {
     videoHelp
@@ -310,78 +270,72 @@ export default {
       pubmed_loading: false,
       pubmed_error: false,
       pubmedErrorImported: [],
-      pubmed_response: [], // Added missing field
+      pubmed_response: [],
       btnSearchPubMed: false,
       localReferences: [],
       btnCleanDisabled: true,
+      pubmed_batch_feedback: null,
+      uploadResult: null,
+      showDuplicates: false,
       disableBtnRemoveAllRefs: false,
       appearMsgRemoveReferences: false,
-      // New fields for operation control
+      // Read from the server when the confirmation opens; see deletingRevertsToPrivate.
+      deleteAllRevertsPrivate: false,
+      revertsPrivateByRef: {},
       operationId: null,
       uploadProgress: '',
       showRestorePrompt: false,
-      savedProgress: null,
-      // Preview table fields
-      tableFields: [
-        {
-          key: 'authors',
-          label: 'Author(s)',
-          formatter: (value, key, item) => this.formatAuthors(item.authors)
-        },
-        { key: 'title', label: 'Title' },
-        { key: 'publication_year', label: 'Year' }
-      ],
-      fields_references_table:
-        [
-          {
-            key: 'authors',
-            label: 'Author(s)',
-            formatter: (value, key, item) => this.formatAuthors(item.authors)
-          },
-          { key: 'title', label: 'Title' },
-          { key: 'publication_year', label: 'Year' },
-          {
-            key: 'id',
-            label: 'Related to review finding(s)',
-            formatter: value => {
-              let findings = []
-              for (let list of this.lists) {
-                for (let ref of list.raw_ref) {
-                  if (ref.id === value) {
-                    if (Object.prototype.hasOwnProperty.call(list, 'cnt')) {
-                      findings.push(`#${list.cnt}`)
-                    } else {
-                      findings.push(`#${list.sort}`)
-                    }
-                  }
-                }
-              }
-              return findings.join(', ')
-            }
-          },
-          { key: 'action', label: '' }
-        ]
+      savedProgress: null
     }
   },
   created () {
-    // Verificar si hay operaciones incompletas al cargar el componente
     this.checkIncompleteOperations()
   },
-  methods: {
-    // Método auxiliar para formatear autores (reutilizable)
-    formatAuthors (authors) {
-      if (!authors || !authors.length) return 'author(s) not found'
-
-      if (authors.length === 1) {
-        return authors[0].split(',')[0]
-      } else if (authors.length === 2) {
-        return authors[0].split(',')[0] + ' & ' + authors[1].split(',')[0]
-      } else {
-        return authors[0].split(',')[0] + ' et al.'
-      }
+  computed: {
+    /** Para «Borrar todas»: cuántos estudios están en uso ahora y por quiénes. */
+    referencesInUse: function () {
+      let count = 0
+      const names = []
+      ;(this.references || []).forEach(ref => {
+        const holders = this.holdersOf(ref.id)
+        if (!holders.length) return
+        count++
+        holders.forEach(name => { if (!names.includes(name)) names.push(name) })
+      })
+      return { count, names }
     },
-
-    // Métodos de persistencia local
+    translatedReferencesTableFields: function () {
+      return [
+        {
+          key: 'authors',
+          label: this.$t('table_headers.authors'),
+          formatter: (value, key, item) => this.formatAuthors(item.authors)
+        },
+        { key: 'title', label: this.$t('table_headers.title') },
+        { key: 'publication_year', label: this.$t('table_headers.year') },
+        {
+          key: 'id',
+          label: this.$t('table_headers.related_to_findings'),
+          formatter: value => {
+            let findings = []
+            for (let list of this.lists) {
+              for (let ref of list.raw_ref) {
+                if (ref.id === value) {
+                  findings.push(`#${list.displayNumber}`)
+                }
+              }
+            }
+            return findings.join(', ')
+          }
+        },
+        { key: 'action', label: this.$t('table_headers.action') }
+      ]
+    }
+  },
+  methods: {
+    formatAuthors (authors) {
+      return Commons.getAuthorsFormat(authors)
+    },
     storeProgress () {
       const progress = {
         fileReferences: this.fileReferences,
@@ -389,18 +343,15 @@ export default {
       }
       localStorage.setItem('reference-upload-progress', JSON.stringify(progress))
     },
-
     checkIncompleteOperations () {
       const saved = localStorage.getItem('reference-upload-progress')
       if (saved) {
         try {
           const progress = JSON.parse(saved)
-          // Ofrecer restaurar si no han pasado más de 24 horas
           if (Date.now() - progress.timestamp < 24 * 60 * 60 * 1000) {
             this.showRestorePrompt = true
             this.savedProgress = progress
           } else {
-            // Eliminar datos antiguos
             localStorage.removeItem('reference-upload-progress')
           }
         } catch (e) {
@@ -409,40 +360,26 @@ export default {
         }
       }
     },
-
     restoreSavedProgress () {
       if (this.savedProgress && this.savedProgress.fileReferences) {
         this.fileReferences = this.savedProgress.fileReferences
         this.showRestorePrompt = false
       }
     },
-
     clearSavedProgress () {
       localStorage.removeItem('reference-upload-progress')
       this.showRestorePrompt = false
     },
-
-    // Método para generar ID de operación para idempotencia
     generateOperationId () {
       return Date.now() + '-' + Math.random().toString(36).substring(2)
     },
-
-    saveCheckpoint (data) {
-      localStorage.setItem('reference-upload-checkpoint', JSON.stringify({
-        timestamp: Date.now(),
-        ...data
-      }))
-    },
-
     getProject: function () {
       this.$emit('CallGetProject')
     },
-
     loadRefs: function (event) {
       if (!event.target.files || !event.target.files[0]) return
 
       const file = event.target.files[0]
-      // Mostrar feedback visual al usuario
       this.uploadProgress = 'Leyendo archivo...'
 
       const reader = new FileReader()
@@ -451,9 +388,6 @@ export default {
         try {
           this.uploadProgress = 'Procesando referencias...'
           this.pre_references = e.target.result
-
-          // El watcher se activará automáticamente aquí
-          // Pero podemos mostrar un feedback inmediato
           const lineCount = this.pre_references.split(/\r\n|\n/).length
           console.log(`Archivo cargado: ${lineCount} líneas para procesar`)
         } catch (error) {
@@ -469,7 +403,6 @@ export default {
 
       reader.readAsText(file)
     },
-    // Método para subida de archivos RIS directamente al servidor
     uploadRisFile: async function (file) {
       if (!file) return
 
@@ -480,14 +413,15 @@ export default {
       formData.append('organization', this.$route.params.org_id)
 
       try {
-        const response = await axios.post('/api/isoqf_references/process-ris', formData)
+        const response = await Api.post('/isoqf_references/process-ris', formData)
 
         if (response.data && response.data.references) {
           this.localReferences = response.data.references
-          const _references = JSON.parse(JSON.stringify(this.localReferences))
-          await this.prefetchDataForExtractedDataUpdate(_references)
-          this.msgUploadReferences = response.data.message || `${response.data.references.length} references have been added.`
         }
+
+        const { parsed = 0, saved = 0, duplicates = 0, duplicate_list: duplicateList = [] } = response.data || {}
+        this.uploadResult = { parsed, saved, duplicates, duplicate_list: duplicateList }
+        this.showDuplicates = false
 
         this.pre_references = ''
         this.fileReferences = []
@@ -495,35 +429,22 @@ export default {
         localStorage.removeItem('reference-upload-progress')
         this.$emit('CallGetReferences', false)
       } catch (error) {
-        console.error('Error uploading RIS file', error)
-        this.$emit('statusLoadReferences', false)
+        this.onImportError(error)
       }
     },
-
-    requestsImportReferences: function (ref) {
-      return axios({
-        method: 'POST',
-        url: `/api/isoqf_references?organization=${this.$route.params.org_id}&project_id=${this.$route.params.id}`,
-        data: ref
-      })
-    },
-
     saveReferences: async function (from = '') {
       this.$emit('statusLoadReferences', true)
       try {
-        // Si tenemos un archivo completo, usamos el método de procesamiento del servidor
         if (this.$refs['file-input'] && this.$refs['file-input'].$el &&
-            this.$refs['file-input'].$el.files && this.$refs['file-input'].$el.files[0]) {
+          this.$refs['file-input'].$el.files && this.$refs['file-input'].$el.files[0]) {
           return this.uploadRisFile(this.$refs['file-input'].$el.files[0])
         }
 
         let references = []
         if (from === '') {
           references = this.fileReferences
-          // Guardar progreso actual por si ocurre desconexión
           this.storeProgress()
         } else {
-          // Procesar referencias de Epistemonikos (si aplica)
           const _r = []
           for (const index of this.episte_selected) {
             const content = JSON.parse(JSON.stringify(this.episteResponse[index].content))
@@ -538,71 +459,39 @@ export default {
           references = _r
         }
 
-        // Generar ID de operación para idempotencia
         this.operationId = this.generateOperationId()
+        this.uploadProgress = `Procesando ${references.length} referencias...`
 
-        // Dividir en lotes si hay muchas referencias
-        const batchSize = 10
-        const batches = []
-        for (let i = 0; i < references.length; i += batchSize) {
-          batches.push(references.slice(i, i + batchSize))
+        // Single bulk insert instead of one POST per reference: the backend already
+        // exposes /isoqf_references/batch-import (used by the PubMed path) and returns
+        // the created references (with ids) under data.references.
+        const response = await Api.post('/isoqf_references/batch-import', {
+          references,
+          operation_id: this.operationId,
+          organization: this.$route.params.org_id,
+          project_id: this.$route.params.id
+        })
+
+        const importedRefs = (response.data && response.data.references) ? response.data.references : []
+        const failedCount = references.length - importedRefs.length
+        this.localReferences = importedRefs
+
+        if (importedRefs.length) {
         }
 
-        let successCount = 0
-        let failedItems = []
-
-        // Procesar por lotes para mostrar progreso
-        for (let i = 0; i < batches.length; i++) {
-          this.uploadProgress = `Procesando lote ${i + 1}/${batches.length}...`
-
-          // Guardar punto de control
-          this.saveCheckpoint({
-            completedBatches: i,
-            totalBatches: batches.length,
-            failedItems
-          })
-
-          try {
-            const promises = batches[i].map(ref => {
-              const refWithProject = { ...ref }
-              refWithProject.organization = this.$route.params.org_id
-              refWithProject.project_id = this.$route.params.id
-              return this.requestsImportReferences(refWithProject)
-            })
-
-            const responses = await Promise.all(promises)
-
-            // Procesar resultados
-            for (const response of responses) {
-              if (response && response.data) {
-                this.localReferences.push(response.data)
-                successCount++
-              }
-            }
-          } catch (error) {
-            failedItems = [...failedItems, ...batches[i].map(r => r.title || 'Referencia sin título')]
-          }
-        }
-
-        // Finalizar proceso
-        if (this.localReferences.length) {
-          const _references = JSON.parse(JSON.stringify(this.localReferences))
-          await this.prefetchDataForExtractedDataUpdate(_references)
-        }
-
-        this.msgUploadReferences = `${successCount} referencias añadidas. ${failedItems.length ? `${failedItems.length} fallaron.` : ''}`
+        this.msgUploadReferences = `${importedRefs.length} referencias añadidas. ${failedCount > 0 ? `${failedCount} fallaron.` : ''}`
         this.pre_references = ''
         this.fileReferences = []
-        this.$refs['file-input'].reset()
+        if (this.$refs['file-input'] && typeof this.$refs['file-input'].reset === 'function') {
+          this.$refs['file-input'].reset()
+        }
 
-        // Limpiar checkpoint cuando completamos
         localStorage.removeItem('reference-upload-checkpoint')
         localStorage.removeItem('reference-upload-progress')
 
         this.$emit('CallGetReferences', false)
       } catch (error) {
-        console.error('saveReferences error', error)
-        this.$emit('statusLoadReferences', false)
+        this.onImportError(error)
       }
     },
     PubmedRequest: function () {
@@ -616,7 +505,6 @@ export default {
     },
     processPubMedRequest: async function (allLines = []) {
       try {
-        // Filtrar líneas vacías y validar IDs
         const validLines = allLines
           .map(line => line.trim())
           .filter(line => line && !isNaN(line) && line.length >= 7)
@@ -629,34 +517,36 @@ export default {
           return
         }
 
-        // Procesar en paralelo hasta 5 IDs a la vez para no sobrecargar
+        const totalRequested = validLines.length
+        this.pubmed_batch_feedback = null
+
         const batchSize = 5
         for (let i = 0; i < validLines.length; i += batchSize) {
           const batch = validLines.slice(i, i + batchSize)
           const promises = batch.map(pubMedId => this.apiPubMed(pubMedId))
 
           try {
-            const responses = await Promise.all(promises)
+            // Use allSettled to ensure one error doesn't break the whole batch
+            const results = await Promise.allSettled(promises)
 
-            // Procesar respuestas
-            responses.forEach((response, index) => {
+            results.forEach((result, index) => {
               const pubMedId = batch[index]
 
-              if (!response || response.status !== 200) {
+              if (result.status === 'rejected' || !result.value || result.value.status !== 200) {
                 this.pubmedErrorImported.push(pubMedId)
                 return
               }
 
-              const data = response.data
+              const data = result.value.data
 
               if (Object.prototype.hasOwnProperty.call(data, 'error') ||
-                  Object.prototype.hasOwnProperty.call(data, 'esummaryresult')) {
+                Object.prototype.hasOwnProperty.call(data, 'esummaryresult')) {
                 this.pubmedErrorImported.push(pubMedId)
                 return
               }
 
               if (!Object.prototype.hasOwnProperty.call(data.result, 'uids') ||
-                  !data.result.uids.length) {
+                !data.result.uids.length) {
                 this.pubmedErrorImported.push(pubMedId)
                 return
               }
@@ -672,10 +562,21 @@ export default {
               this.processPubmedData(pubmedData)
             })
           } catch (error) {
+            // This catch is mostly for safety as allSettled handles inner rejections
             console.error(`Error processing batch ${i / batchSize + 1}:`, error)
-            // Añadir todos los IDs de este lote a la lista de errores
             this.pubmedErrorImported.push(...batch)
           }
+        }
+
+        // Final feedback message
+        if (totalRequested > 0) {
+          const successCount = this.pubmed_requested.length
+          const failedIds = this.pubmedErrorImported.join(', ')
+          this.pubmed_batch_feedback = this.$t('references.pubmed_feedback', {
+            success: successCount,
+            total: totalRequested,
+            ids: failedIds || '-'
+          })
         }
       } catch (error) {
         console.error('Error in processPubMedRequest:', error)
@@ -695,8 +596,7 @@ export default {
     },
     apiPubMed: async function (id) {
       try {
-        // Usar el endpoint proxy en el backend para ocultar la API key
-        return await axios.get(`/api/pubmed/fetch?id=${id}`)
+        return await Api.get(`/pubmed/fetch?id=${id}`)
       } catch (error) {
         console.error('Error fetching PubMed data', error)
         throw error
@@ -737,151 +637,69 @@ export default {
 
       this.pubmed_requested.push(reference)
     },
-    requestImportReferences: async function (index) {
-      return axios({
-        method: 'POST',
-        url: `/api/isoqf_references?organization=${this.$route.params.org_id}&project_id=${this.$route.params.id}`,
-        data: this.pubmed_requested[index]
-      })
-    },
     importReferences: async function () {
       if (!this.pubmed_selected.length) return
 
       this.$emit('statusLoadReferences', true)
 
       try {
-        // Generar ID de operación para idempotencia
         const operationId = this.generateOperationId()
 
-        // Preparar referencias seleccionadas
         const refsToImport = this.pubmed_selected.map(index => {
           const ref = { ...this.pubmed_requested[index] }
           delete ref.disabled
           return ref
         })
 
-        // Usando el nuevo endpoint para importación por lotes con idempotencia
-        const response = await axios.post('/api/isoqf_references/batch-import', {
+        await Api.post('/isoqf_references/batch-import', {
           references: refsToImport,
           operation_id: operationId,
           organization: this.$route.params.org_id,
           project_id: this.$route.params.id
         })
 
-        if (response.data && response.data.references) {
-          const importedRefs = response.data.references
-          await this.prefetchDataForExtractedDataUpdate(importedRefs)
-        }
-
-        // Limpiar formulario
         this.pubmed_request = ''
         this.pubmed_requested = []
         this.pubmed_selected = []
         this.pubmedErrorImported = []
         this.btnSearchPubMed = false
 
-        // Refrescar datos
         this.$emit('CallGetReferences', false)
       } catch (error) {
-        console.error('Error importing references', error)
+        this.onImportError(error)
       } finally {
         this.$emit('statusLoadReferences', false)
       }
     },
-    axiosGetFindings: async function (listId) {
-      return axios.get(`/api/isoqf_findings?organization=${this.$route.params.org_id}&list_id=${listId}`)
-    },
-    axiosGetExtractedData: async function (organization, findingId) {
-      return axios.get(`/api/isoqf_extracted_data?organization=${organization}&finding_id=${findingId}`)
-    },
-    axiosPatchExtractedData: async function (id, params) {
-      return axios.patch(`/api/isoqf_extracted_data/${id}`, params)
-    },
-    prefetchDataForExtractedDataUpdate: async function (references) {
-      try {
-        // Crear una copia profunda de las listas
-        const _lists = JSON.parse(JSON.stringify(this.lists))
-        if (!_lists || _lists.length === 0) {
-          console.log('No lists available to update')
-          return
-        }
-
-        // Obtener findings en paralelo
-        const findingPromises = _lists.map(list => this.axiosGetFindings(list.id))
-        const findResponses = await Promise.all(findingPromises)
-
-        // Preparar promesas para extractedData
-        const extractPromises = findResponses.map(response => {
-          if (response.data && response.data[0]) {
-            return this.axiosGetExtractedData(
-              response.data[0].organization,
-              response.data[0].id
-            )
-          }
-          return Promise.resolve(null)
-        }).filter(promise => promise !== null)
-
-        // Obtener extractedData en paralelo
-        const extractedResponses = await Promise.all(extractPromises)
-
-        // Actualizar referencias
-        await this.updateExtractedDataReferences(extractedResponses, references)
-      } catch (error) {
-        console.error('Error in prefetchDataForExtractedDataUpdate:', error)
-      }
-    },
-    updateExtractedDataReferences: async function (extractedDataQuerys = [], references = []) {
-      if (!references.length || !extractedDataQuerys.length) return
-
-      try {
-        // Preparar referencias formateadas para actualización
-        const itemsReferences = references.map(reference => {
-          return {
-            'ref_id': reference.id,
-            'authors': this.parseReference(reference, true),
-            'column_0': ''
-          }
-        }).filter(item => item.ref_id) // Filtrar elementos sin ID
-
-        if (!itemsReferences.length) return
-
-        // Preparar las promesas de actualización sin await en el bucle
-        const patchPromises = []
-
-        for (const response of extractedDataQuerys) {
-          if (!response || !response.data || !response.data[0]) continue
-
-          const responseData = response.data[0]
-          const responseItems = Array.isArray(responseData.items) ? responseData.items : []
-
-          // Añadir nuevas referencias a items existentes
-          responseItems.push(...itemsReferences)
-
-          const params = {
-            items: responseItems
-          }
-
-          // Agregar la promesa sin await
-          patchPromises.push(this.axiosPatchExtractedData(responseData.id, params))
-        }
-
-        // Ejecutar todas las actualizaciones en paralelo
-        if (patchPromises.length > 0) {
-          await Promise.all(patchPromises)
-        }
-      } catch (error) {
-        console.error('Error updating extracted data references:', error)
-      }
+    /**
+     * Referencias que no entraron, por cualquiera de los tres caminos (archivo RIS, archivo o
+     * Epistemonikos, PubMed). Antes terminaba en `console.error`: la carga se apagaba y la
+     * persona se quedaba sin referencias y sin saber por qué. Lo elegido se conserva para
+     * reintentar; el «Procesando N referencias…» se borra porque ya no está pasando.
+     */
+    onImportError: function (error) {
+      console.error('Error importing references', error)
+      this.uploadProgress = ''
+      this.$emit('statusLoadReferences', false)
+      const key = writeErrorMessageKey(error, 'notifications.references_import_error')
+      if (key) this.$notify.error(this.$t(key))
     },
     openModalReferencesSingle: function (showModal) {
       if (showModal) {
-        // this.getReferences(false)
-        // this.$emit('CallGetReferences', false)
         this.msgUploadReferences = ''
         this.appearMsgRemoveReferences = false
         this.disableBtnRemoveAllRefs = false
         this.$refs['modal-references'].show()
       }
+    },
+    /**
+     * Quién está trabajando ahora con este estudio. Borrar igual se puede —el servidor
+     * no deja que su guardado lo resucite y a esa persona se le avisa—, pero quien borra
+     * tiene que saber que le va a cerrar el editor a alguien.
+     */
+    holdersOf: function (refId) {
+      const user = this.$store && this.$store.state && this.$store.state.user
+      return studyHolders(this.activeRefLocks, refId, user && user.id, LockService.refLocks)
     },
     findRelatedFindings: function (refId = null) {
       if (!refId) return
@@ -890,29 +708,60 @@ export default {
       for (const list of this.lists) {
         for (const ref of list.raw_ref) {
           if (ref.id === refId) {
-            findings.push(`#${list.cnt || list.sort}`)
+            findings.push(`#${list.displayNumber}`)
           }
         }
       }
       if (findings.length) {
-        return 'The findings affected are: ' + findings.join(', ')
+        return this.$t('references.findings_affected', { findings: findings.join(', ') })
       } else {
-        return 'No review findings will be affected.'
+        return this.$t('references.no_findings_affected')
       }
     },
-    confirmRemoveAllReferences: function (event) {
+    /**
+     * Whether deleting these studies would leave the public project without a visible
+     * finding, read from the server now: the props may be behind the rest of the team.
+     * Rejects when the read fails.
+     */
+    deletingRevertsToPrivate: async function (ids) {
+      const { project, lists } = await fetchPublicationState(this.$route.params.id)
+      return publicationImpactOfDeletingReferences(project, lists, ids) === 'project_private'
+    },
+    // Without the answer there is no honest warning, so the confirmation does not open.
+    notifyPublicationReadError: function (error) {
+      const key = publicationCheckErrorKey(error, 'notifications.save_error')
+      if (key) this.$notify.error(this.$t(key))
+    },
+    toggleRemoveConfirmation: async function (data) {
+      if (!data.detailsShowing) {
+        try {
+          this.$set(this.revertsPrivateByRef, data.item.id, await this.deletingRevertsToPrivate([data.item.id]))
+        } catch (error) {
+          this.notifyPublicationReadError(error)
+          return
+        }
+      }
+      data.toggleDetails()
+    },
+    confirmRemoveAllReferences: async function (event) {
       event.preventDefault()
+      try {
+        this.deleteAllRevertsPrivate = await this.deletingRevertsToPrivate(this.references.map(r => r.id))
+      } catch (error) {
+        this.notifyPublicationReadError(error)
+        return
+      }
       this.appearMsgRemoveReferences = true
       this.disableBtnRemoveAllRefs = true
     },
     removeAllReferences: function () {
-      axios.post('/api/isoqf_references/batch-delete', {
+      Api.post('/isoqf_references/batch-delete', {
         delete_all: true,
         project_id: this.$route.params.id,
         organization: this.$route.params.org_id,
-        confirmation: `DELETE_ALL_REFERENCES_${this.$route.params.id}` // Confirmación explícita
+        confirmation: `DELETE_ALL_REFERENCES_${this.$route.params.id}`
       })
-        .then(() => {
+        .then(async () => {
           this.$emit('loadReferences', true)
           this.$emit('CallGetReferences')
           this.$emit('CallGetProject')
@@ -926,38 +775,36 @@ export default {
     confirmRemoveReferenceById: function (refId) {
       if (!refId) return
 
-      axios.post('/api/isoqf_references/batch-delete', {
+      Api.post('/isoqf_references/batch-delete', {
         reference_ids: [refId],
         project_id: this.$route.params.id,
         organization: this.$route.params.org_id
       })
-        .then(() => {
+        .then(async () => {
           this.$emit('CallGetReferences', false)
           this.openModalReferencesSingle(false)
           this.$emit('CallGetProject')
         })
         .catch(error => {
+          // La referencia seguía ahí y nada decía por qué.
           console.error('Error deleting reference:', error)
+          const key = writeErrorMessageKey(error, 'notifications.delete_error')
+          if (key) this.$notify.error(this.$t(key))
         })
     },
     parseReference: function (reference, onlyAuthors = false, hasSemicolon = true) {
-      // Usar nuestra función auxiliar para formatear autores
       let result = ''
       const semicolon = hasSemicolon ? '; ' : ''
 
       if (Object.prototype.hasOwnProperty.call(reference, 'authors')) {
-        // Obtener formato de autores
         const authorPart = this.formatAuthors(reference.authors)
 
-        // If no authors are found, return message
-        if (authorPart === 'author(s) not found') {
+        if (authorPart === this.$t('references.author_not_found')) {
           return authorPart
         }
 
-        // Agregar año a los autores formateados si hay autores válidos
         result = authorPart + ' ' + reference.publication_year + semicolon
 
-        // Add title if required
         if (!onlyAuthors) {
           result = result + reference.title
         }
@@ -965,12 +812,13 @@ export default {
 
       return result
     }
+
   },
   watch: {
     pre_references: function (data) {
       try {
         if (!data || data.trim() === '') {
-          console.log('Contenido de archivo vacío')
+          this.fileReferences = []
           this.uploadProgress = ''
           return
         }
@@ -978,10 +826,8 @@ export default {
         this.fileReferences = []
         this.uploadProgress = 'Procesando referencias...'
 
-        // Existing processing code...
         const file = data
         const allLines = file.split(/\r\n|\n/)
-        // Reading line by line
         const titleTags = ['TI', 'T1', 'T2', 'T3']
         const authorTags = ['AU', 'A1', 'A2', 'A3', 'A4']
         const userDefinable = ['U1', 'U2', 'U3', 'U4', 'U5']
@@ -1052,9 +898,6 @@ export default {
             if (key === 'DA') {
               base['date'] = content
             }
-            if (key === 'DA') {
-              base['date'] = content
-            }
             if (key === 'DB') {
               base['database'] = content
             }
@@ -1073,7 +916,6 @@ export default {
             }
           }
         })
-        // At the end:
         this.uploadProgress = `${this.fileReferences.length} referencias procesadas localmente`
         console.log('Referencias procesadas:', this.fileReferences.length)
       } catch (error) {
@@ -1084,3 +926,19 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.reference-table {
+  margin-top: 1rem;
+}
+
+.reference-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.warning-text {
+  color: var(--red-primary);
+  font-weight: 500;
+}
+</style>

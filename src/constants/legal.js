@@ -6,3 +6,8 @@ export const LEGAL_PARTS = ['terms', 'privacy', 'cookies', 'property', 'processi
 export function legalPartLetter (key) {
   return 'ABCDEF'.charAt(LEGAL_PARTS.indexOf(key))
 }
+
+// Clause 1.3 of the Terms: what people accept (the Agreement: A and D, plus E where it applies)
+// and what they are only told about (B and C, notices that are linked, not accepted).
+export const AGREEMENT_PARTS = ['terms', 'property', 'processing']
+export const NOTICE_PARTS = ['privacy', 'cookies']

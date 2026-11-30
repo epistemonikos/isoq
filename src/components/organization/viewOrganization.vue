@@ -2,81 +2,120 @@
   <div>
     <b-container fluid class="workspace-header">
       <div class="py-5">
-        <h2>My Workspace</h2>
+        <h2>{{ $t('menu.my_workspace') }}</h2>
       </div>
     </b-container>
     <b-container fluid>
+      <!-- #417: anuncio de CAMELOT; «learn more» lleva a su sección del About. -->
+      <b-alert v-if="showCamelotBanner" show dismissible variant="info" class="mt-4 mb-0 text-center"
+        data-test="camelot-banner" @dismissed="dismissCamelotBanner">
+        <i18n path="organization.camelot_banner" tag="span">
+          <router-link :to="{ name: 'About', hash: '#camelot' }" place="0">{{ $t('organization.camelot_banner_link') }}</router-link>
+        </i18n>
+      </b-alert>
+    </b-container>
+    <b-container fluid>
       <div class="my-4">
-        <h3>{{ $t("Projects") }}</h3>
-        <b-row align-h="end" v-if="$store.state.user.personal_organization === this.$route.params.id">
-          <b-col cols="12" class="text-right">
-            <b-button v-b-tooltip.hover title="Create a new Interactive Summary of Qualitative Findings Table"
-              variant="success" @click="openModalNewFindingTable">{{ $t("Add new project") }}</b-button>
+        <h3>{{ $t("menu.projects") }}</h3>
+        <b-row class="mt-3">
+          <b-col class="w-100 d-flex justify-content-end">
+            <b-row align-h="end">
+              <b-col cols="7" v-if="projects.length > 10">
+                <b-form-group>
+                  <b-input-group>
+                    <b-form-input v-model="searchQuery" type="search" id="filterInput"
+                      :placeholder="$t('common.search')"></b-form-input>
+                    <b-input-group-append>
+                      <b-button :disabled="!searchQuery" @click="searchQuery = ''">{{ $t('common.clear') }}</b-button>
+                    </b-input-group-append>
+                  </b-input-group>
+                </b-form-group>
+              </b-col>
+              <b-col cols="auto" v-if="canCreateProject">
+                <b-button id="btn-new-project" v-b-tooltip.hover
+                  :title="(isOnline) ? $t('project.create_new_isoq') : $t('offline.action_disabled')" variant="success"
+                  :disabled="!isOnline" @click="openModalNewFindingTable">{{ $t("project.add_new") }}</b-button>
+              </b-col>
+            </b-row>
           </b-col>
         </b-row>
         <b-row class="mt-3">
           <b-col cols="12">
+            <!-- Si fallaba `/getProjects`, el workspace decía «no hay registros» y la persona creía
+                 que sus proyectos se habían perdido. -->
+            <b-alert v-if="projectsLoadError" show variant="warning" data-test="projects-load-error">
+              {{ projects.length ? $t('organization.projects_load_error_stale') : $t('organization.projects_load_error') }}
+              <b-button size="sm" variant="outline-warning" class="ml-2" data-test="projects-load-retry" @click="getProjects">
+                {{ $t('common.retry') }}
+              </b-button>
+            </b-alert>
             <b-table id="organizations" responsive striped hover head-variant="light" :busy="ui.projectTable.isBusy"
-              :fields="ui.projectTable.fields" :items="projects" sort-by="created_at" :sort-desc="true">
+              :fields="ui.projectTable.fields" :items="filteredProjects" :per-page="ui.projectTable.perPage"
+              :current-page="ui.projectTable.currentPage" sort-by="created_at" :sort-desc="true" :show-empty="!projectsLoadError"
+              :empty-text="searchQuery ? $t('common.no_results_for', { query: searchQuery }) : $t('common.no_records')">
               <template v-slot:cell(private)="data">
                 <b-badge variant="light" class="publish-status" v-b-tooltip.hover
-                  :title="global_status.map((obj) => { if (obj.value === data.item.public_type) { return obj.text } })">
-                  {{ data.item.public_type }}
+                  :title="(global_status.find(obj => obj.value === data.item.public_type) || {}).text">
+                  {{(global_status.find(obj => obj.value === data.item.public_type) || {}).transValue}}
                 </b-badge>
               </template>
               <template v-slot:cell(name)="data">
                 <b-link :id="`p-${data.item.id}`" class="link-project"
                   :to="{ name: 'viewProject', params: { org_id: data.item.organization, id: data.item.id } }">
                   {{ data.item.name }}
+                  <img v-if="data.item.use_camelot" :src="camelotLogo" class="ml-2" width="16" height="16"
+                    style="vertical-align: text-bottom;" v-b-tooltip.hover="$t('project.uses_camelot')" />
                 </b-link>
               </template>
               <template v-slot:cell(actions)="data">
                 <div class="d-block d-lg-none">
-                  <b-dropdown id="dropdown-1" text="Project Options" class="m-md-2" variant="outline-secondary">
+                  <b-dropdown id="dropdown-1" :text="$t('project.project_options')" class="m-md-2"
+                    variant="outline-secondary">
                     <b-dropdown-item v-if="data.item.is_owner || data.item.allow_to_write"
-                      @click="openCloneModal(data.item.id)" link-class="text-decoration-none"><font-awesome-icon
-                        icon="copy"></font-awesome-icon> Duplicate</b-dropdown-item>
-                    <b-dropdown-item v-if="data.item.is_owner && (data.item.sharedToken.length)"
-                      @click="modalShareOptions(data.item.id, 2)" link-class="text-decoration-none"><font-awesome-icon
-                        icon="link"></font-awesome-icon> Shared</b-dropdown-item>
-                    <b-dropdown-item v-if="data.item.is_owner" @click="modalShareOptions(data.item.id)"
-                      link-class="text-decoration-none"><font-awesome-icon icon="users"></font-awesome-icon>
-                      Share</b-dropdown-item>
+                      @click="openCloneModal(data.item)" link-class="text-decoration-none"><font-awesome-icon
+                        icon="copy"></font-awesome-icon> {{ $t('common.duplicate') }}</b-dropdown-item>
+                    <b-dropdown-item
+                      v-if="data.item.is_owner && (data.item.sharedToken && data.item.sharedToken.length)"
+                      @click="modalShareOptions(data.item, 2)" link-class="text-decoration-none"><font-awesome-icon
+                        icon="link"></font-awesome-icon> {{ $t('common.shared') }}</b-dropdown-item>
+                    <b-dropdown-item v-if="data.item.is_owner" @click="modalShareOptions(data.item)"
+                      link-class="text-decoration-none"><font-awesome-icon icon="users"></font-awesome-icon> {{
+                        $t('common.share') }}</b-dropdown-item>
                     <b-dropdown-item v-if="data.item.allow_to_write" @click="openModalEditProject(data.item)"
-                      link-class="text-decoration-none"><font-awesome-icon
-                        icon="edit"></font-awesome-icon>Edit</b-dropdown-item>
+                      link-class="text-decoration-none"><font-awesome-icon icon="edit"></font-awesome-icon>{{
+                        $t('common.edit') }}</b-dropdown-item>
                     <b-dropdown-item v-if="data.item.is_owner" @click="modalRemoveProject(data.item)"
-                      link-class="text-decoration-none"><font-awesome-icon icon="trash"></font-awesome-icon>
-                      Remove</b-dropdown-item>
+                      link-class="text-decoration-none"><font-awesome-icon icon="trash"></font-awesome-icon> {{
+                        $t('common.remove') }}</b-dropdown-item>
                     <b-dropdown-item v-if="!data.item.is_owner && (data.item.allow_to_write || data.item.allow_to_read)"
                       @click="openModalLeaveProject(data.item)" link-class="text-decoration-none"><font-awesome-icon
-                        icon="sign-out-alt"></font-awesome-icon> Leave</b-dropdown-item>
+                        icon="sign-out-alt"></font-awesome-icon> {{ $t('common.leave') }}</b-dropdown-item>
                   </b-dropdown>
                 </div>
                 <div class="d-none d-lg-block">
-                  <b-button v-if="data.item.is_owner || data.item.allow_to_write" title="Duplicate"
-                    variant="outline-secondary" @click="openCloneModal(data.item.id)">
+                  <b-button v-if="data.item.is_owner || data.item.allow_to_write" :title="$t('common.duplicate')"
+                    variant="outline-secondary" @click="openCloneModal(data.item)">
                     <font-awesome-icon icon="copy"></font-awesome-icon>
                   </b-button>
-                  <b-button v-if="data.item.is_owner && (data.item.sharedToken.length)"
-                    title="You have a temporary link enabled for this project. It will remain enabled until you manually switch it off. Click here to switch it off"
-                    variant="outline-secondary" @click="modalShareOptions(data.item.id, 2)">
+                  <b-button v-if="data.item.is_owner && (data.item.sharedToken && data.item.sharedToken.length)"
+                    :title="$t('project.temp_link_warning')" variant="outline-secondary"
+                    @click="modalShareOptions(data.item, 2)">
                     <font-awesome-icon icon="link"></font-awesome-icon>
                   </b-button>
-                  <b-button v-if="data.item.is_owner" title="Share" variant="outline-secondary"
-                    @click="modalShareOptions(data.item.id)">
+                  <b-button v-if="data.item.is_owner" :title="$t('common.share')" variant="outline-secondary"
+                    @click="modalShareOptions(data.item)">
                     <font-awesome-icon icon="users"></font-awesome-icon>
                   </b-button>
-                  <b-button v-if="data.item.allow_to_write" title="Edit" variant="outline-success"
+                  <b-button v-if="data.item.allow_to_write" :title="$t('common.edit')" variant="outline-success"
                     @click="openModalEditProject(data.item)">
                     <font-awesome-icon icon="edit"></font-awesome-icon>
                   </b-button>
-                  <b-button v-if="data.item.is_owner" title="Remove" variant="outline-danger"
+                  <b-button v-if="data.item.is_owner" :title="$t('common.remove')" variant="outline-danger"
                     @click="modalRemoveProject(data.item)">
                     <font-awesome-icon icon="trash"></font-awesome-icon>
                   </b-button>
                   <b-button v-if="!data.item.is_owner && (data.item.allow_to_write || data.item.allow_to_read)"
-                    title="Leave" variant="outline-success" @click="openModalLeaveProject(data.item)">
+                    :title="$t('common.leave')" variant="outline-success" @click="openModalLeaveProject(data.item)">
                     <font-awesome-icon icon="sign-out-alt"></font-awesome-icon>
                   </b-button>
                 </div>
@@ -84,196 +123,88 @@
               <template v-slot:table-busy>
                 <div class="text-center text-danger my-2">
                   <b-spinner class="align-middle"></b-spinner>
-                  <strong>Loading...</strong>
+                  <strong>{{ $t('common.loading') }}</strong>
                 </div>
               </template>
             </b-table>
+            <b-pagination v-if="filteredProjects.length > ui.projectTable.perPage" v-model="ui.projectTable.currentPage"
+              :total-rows="filteredProjects.length" :per-page="ui.projectTable.perPage" aria-controls="organizations"
+              align="center" class="mt-3"></b-pagination>
           </b-col>
         </b-row>
       </div>
-      <!-- modals -->
-      <b-modal id="new-project" ref="new-project" size="xl"
-        :title="(buffer_project.id) ? 'Edit iSoQ table' : 'New iSoQ table'" @ok="save" @cancel="closeModalProject"
-        :ok-disabled="!buffer_project.name" ok-title="Save" ok-variant="outline-success"
-        cancel-variant="outline-secondary">
-        <b-alert :show="ui.dismissCounters.dismissCountDown" @dismiss-count-down="countDownChanged" variant="danger"
-          v-if="ui.error.status">
-          <p>[{{ ui.error.status }}] - {{ ui.error.statusText }}</p>
-          <p>This alert will dismiss after {{ this.ui.dismissCounters.dismissCountDown }} seconds...</p>
-        </b-alert>
-        <organizationForm ref="organizationForm" :formData="buffer_project"
-          :canWrite="($store.state.user.personal_organization === this.$route.params.id)" :isModal="true"
-          @modal-notification="modalNotification"></organizationForm>
-      </b-modal>
-      <b-modal size="xl" id="new-project-list" ref="new-project-list"
-        :title="(buffer_project_list.id) ? 'Edit summarised review finding' : 'New summarised review finding'"
-        @ok="AddOrUpdateProjectList" @hidden="cleanProjectList" ok-title="Save" ok-variant="outline-success"
-        cancel-variant="outline-secondary">
-        <b-form-group label="Summarised review" label-for="summarized-review">
-          <b-form-input id="summarized-review" placeholder="Enter a summarised review finding"
-            v-model="buffer_project_list.name"></b-form-input>
-        </b-form-group>
-      </b-modal>
-      <b-modal id="modal-remove-project" ref="modal-remove-project" title="Delete project" @ok="removeProject"
-        @cancel="cleanProject" ok-title="Remove" ok-variant="outline-danger" cancel-variant="outline-secondary">
-        <p>Are you sure you wanna remove "<b>{{ this.buffer_project.name }}</b>" and all the data related?</p>
-      </b-modal>
-      <b-modal size="xl" id="modal-share-options" ref="modal-share-options" ok-only ok-title="Close" scrollable>
-        <template v-slot:modal-title>
-          <videoHelp txt="Share" tag="none" urlId="449741356"></videoHelp>
-        </template>
-        <b-tabs v-model="ui.tabIndex">
-          <b-tab title="Invite">
-            <b-container class="pt-3">
-              <b-form-group label='Insert emails separated by commas and click "add"' label-for="input-emails-invite">
-                <b-input type="email" v-model="buffer_project.sharedTo"></b-input>
-              </b-form-group>
-              <p class="text-danger" v-if="buffer_project.sharedToError != ''">
-                {{ buffer_project.sharedToError }}
-              </p>
-              <b-button :disabled="!ui.sharedProject.enabledToShare" @click="addEmailForShare">add</b-button>
-              <div class="my-3" v-if="buffer_project.tmp_invite_emails.length">
-                <p class="mb-1 font-weight-light">This project will be shared with:</p>
-                <b-badge class="mx-1" v-for="(email, index) in buffer_project.tmp_invite_emails" :key="index"
-                  variant="dark">
-                  {{ email }}
-                  <span @click="removeSharedEmail(index)">x</span>
-                </b-badge>
-              </div>
-              <b-form-group label="Can:">
-                <b-form-select v-model="buffer_project.sharedType"
-                  :options="[{ value: 0, text: 'View the project' }, { value: 1, text: 'View and edit the project' }]"></b-form-select>
-              </b-form-group>
-              <b-button :disabled="!buffer_project.tmp_invite_emails.length" variant="success"
-                @click="saveSharedProject(buffer_project.id)">Invite</b-button>
-            </b-container>
-          </b-tab>
-          <b-tab title="Users with access">
-            <b-container class="pt-3">
-              <h4>Users with Access</h4>
-              <b-table show-empty responsive :fields="['username', 'first_name', 'last_name', 'user_can', 'actions']"
-                :items="users_allowed">
-                <template v-slot:cell(actions)="data">
-                  <b-button variant="danger" @click="unshare(data.index, data.item.id)">unshare</b-button>
-                </template>
-                <template v-slot:cell(user_can)="data">
-                  <b-form-select v-model="data.item.user_can"
-                    :options="[{ value: 0, text: 'Can view' }, { value: 1, text: 'Can view and edit' }]"
-                    @change="changePermission(data.item.project_id, data.item.id, data.item.user_can, data.item.index)"></b-form-select>
-                </template>
-                <template v-slot:empty>
-                  <p class="font-weight-light text-center my-3">No users have access to this project</p>
-                </template>
-              </b-table>
-              <div v-if="buffer_project.invite_emails.length">
-                <h4>Pending access</h4>
-                <b-table-simple v-if="buffer_project.invite_emails.length">
-                  <b-thead>
-                    <b-tr>
-                      <b-th>Email</b-th>
-                      <b-th>Actions</b-th>
-                    </b-tr>
-                  </b-thead>
-                  <b-tbody>
-                    <b-tr v-for="(email, index) of buffer_project.invite_emails" :key="index">
-                      <b-td>{{ email }}</b-td>
-                      <b-td>
-                        <b-button variant="danger" @click="unshareInvited(email)">
-                          unshare
-                        </b-button>
-                      </b-td>
-                    </b-tr>
-                  </b-tbody>
-                </b-table-simple>
-              </div>
-            </b-container>
-          </b-tab>
-          <b-tab title="Temporary sharing">
-            <b-container class="pt-3">
-              <p>Enable this option to share the project with a user who does not have an iSoQ account. Anyone you send
-                the
-                link to will be able to see the project but not edit it.</p>
-              <b-form-checkbox switch v-model="buffer_project.sharedTokenOnOff" :value="true"
-                :unchecked-value="false">Generate a temporary URL. <span class="text-danger">This link will not expire
-                  automatically. You must switch it off manually to disable it.</span></b-form-checkbox>
-              <div v-if="buffer_project.sharedTokenOnOff" class="mt-2">
-                <p>Copy and Share this URL</p>
-                <b-form-input :value="buffer_project.temporaryUrl"></b-form-input>
-              </div>
-            </b-container>
-          </b-tab>
-        </b-tabs>
-      </b-modal>
-      <b-modal id="clone-modal" title="Duplicate a project" ok-title="Duplicate" cancel-title="Close" @ok="startCloning"
-        @cancel="closeCloneModal"
-        :cancel-disabled="this.ui.copy.project || this.ui.copy.lists || this.ui.copy.references || this.ui.copy.findings || this.ui.copy.replaceReferences || this.ui.copy.copyOf || this.ui.copy.referencesTable"
-        :ok-disabled="((this.ui.copy.project || this.ui.copy.lists || this.ui.copy.references || this.ui.copy.findings || this.ui.copy.replaceReferences || this.ui.copy.copyOf || this.ui.copy.referencesTable) || this.ui.copy.showWarning)"
-        no-close-on-backdrop no-close-on-esc>
-        <template v-if="modalCloneId != null">
-          <p>
-            Click on the "duplicate" button to start making a copy of the project "<b>{{ buffer_project.name }}</b>".
-            <br>
-            The content of the duplicate will be identical to the original but it will not be shared with other users
-            automatically.
-            <br>
-            Use the "share" button to share the duplicated project.
-          </p>
-        </template>
-        <template
-          v-if="(this.ui.copy.project || this.ui.copy.lists || this.ui.copy.references || this.ui.copy.findings || this.ui.copy.replaceReferences || this.ui.copy.copyOf || this.ui.copy.referencesTable) && this.ui.copy.showWarning">
-          <div class="text-center">
-            <b-spinner class="text-center" label="Loading..." variant="secondary"></b-spinner>
-          </div>
-        </template>
-        <template
-          v-if="!(this.ui.copy.project || this.ui.copy.lists || this.ui.copy.references || this.ui.copy.findings || this.ui.copy.replaceReferences || this.ui.copy.copyOf || this.ui.copy.referencesTable) && this.ui.copy.showWarning">
-          <p class="text-center text-success">Duplicate complete. You can now close this modal.</p>
-        </template>
-      </b-modal>
-      <b-modal ref="unlink-project" id="unlink-project" title="Leave project" @ok="leaveProject"
-        @cancel="cancelLeaveProject" ok-title="Leave">
-        <p>Leave the project <b>{{ buffer_project.name }}</b></p>
-      </b-modal>
+
+      <ProjectFormModal ref="projectFormModal" :project="buffer_project" :canEditProject="canEditProject"
+        @cancel="cleanProject" @project-saved="onProjectSaved" @project-refreshed="onProjectRefreshed" />
+
+      <RemoveProjectModal ref="removeProjectModal" :project="buffer_project" :usersAllowed="users_allowed"
+        @processing="setProcessing" @cancel="cleanProject" @project-removed="onProjectRemoved" />
+
+      <ShareProjectModal ref="shareProjectModal" :project="buffer_project" :usersAllowed="users_allowed"
+        :initialTab="ui.tabIndex" @hidden="cleanProject" @processing="setProcessing" @project-shared="onProjectShared"
+        @user-unshared="onUserUnshared"
+        @permission-changed="onPermissionChanged" @shared-link-generated="onSharedLinkGenerated" />
+
+      <CloneProjectModal ref="cloneProjectModal" :project="buffer_project" :uiCopy="ui.copy"
+        @update-copy-state="updateCopyState" @clone-started="onCloneStarted" @project-cloned="onProjectCloned"
+        @cancel="cleanProject" />
+
+      <LeaveProjectModal ref="leaveProjectModal" :project="buffer_project" @processing="setProcessing"
+        @cancel="cleanProject" @project-left="onProjectLeft" />
+
     </b-container>
   </div>
 </template>
 
 <script>
-import axios from 'axios'
+/* eslint-disable no-unused-vars */
+import Api from '@/utils/Api'
+import ProjectFormModal from './modals/ProjectFormModal'
+import RemoveProjectModal from './modals/RemoveProjectModal'
+import ShareProjectModal from './modals/ShareProjectModal'
+import CloneProjectModal from './modals/CloneProjectModal'
+import LeaveProjectModal from './modals/LeaveProjectModal'
+import preserveScrollMixin from '@/mixins/preserveScrollMixin'
+import { deriveUserState } from '@/utils/userState'
+import { isCamelotEnabled } from '@/constants/camelot'
 
-const organizationForm = () => import(/* webpackChunkName: "organizationForm" */'../organization/organizationForm')
-const videoHelp = () => import(/* webpackChunkName: "videohelp" */'../videoHelp')
+// Recordatorio por navegador de que la persona cerró el banner de CAMELOT (#417).
+const CAMELOT_BANNER_KEY = 'isoq.camelotBannerDismissed'
+
+function camelotBannerDismissed () {
+  try {
+    return localStorage.getItem(CAMELOT_BANNER_KEY) === '1'
+  } catch (e) {
+    return false
+  }
+}
 
 export default {
   name: 'viewOrganization',
+  mixins: [preserveScrollMixin],
   components: {
-    'organizationForm': organizationForm,
-    videoHelp
+    ProjectFormModal,
+    RemoveProjectModal,
+    ShareProjectModal,
+    CloneProjectModal,
+    LeaveProjectModal
   },
-  data() {
+  data () {
     return {
-      users: [],
-      project_id: '',
-      organization: '',
+      // Sólo si la instalación ofrece CAMELOT: el banner lo anuncia y enlaza a su sección del About.
+      showCamelotBanner: isCamelotEnabled() && !camelotBannerDismissed(),
+      // La última carga de la lista falló: lo que se ve (o su ausencia) no es el estado real.
+      projectsLoadError: false,
       ui: {
-        error: {
-          status: '',
-          statusText: ''
-        },
-        dismissCounters: {
-          dismisSec: 10,
-          dismissCountDown: 0
-        },
-        sharedProject: {
-          enabledToShare: false
-        },
         projectTable: {
           fields: [
-            { key: 'private', label: 'Privacy' },
-            { key: 'name', label: 'Title' },
+            { key: 'private', label: this.$t('common.privacy') },
+            { key: 'name', label: this.$t('common.title') },
             { key: 'actions', label: '' }
           ],
-          isBusy: true
+          isBusy: true,
+          perPage: 10,
+          currentPage: 1
         },
         tabIndex: 0,
         copy: {
@@ -289,14 +220,10 @@ export default {
         }
       },
       global_status: [
-        { value: 'private', text: 'Private - Your iSoQ is not publicly available on the iSoQ database' },
-        { value: 'fully', text: 'Fully Public - Your iSoQ table, Evidence Profile, and GRADE-CERQual Worksheets are publicly available on the iSoQ database' },
-        { value: 'partially', text: 'Partially Public - Your iSoQ table and Evidence Profile are publicly available on the iSoQ database' },
-        { value: 'minimally', text: 'Minimally Public - Your iSoQ table is available on the iSoQ database' }
-      ],
-      yes_or_no: [
-        { value: false, text: 'no' },
-        { value: true, text: 'yes' }
+        { value: 'private', text: this.$t('project.status_private_text'), transValue: this.$t('project.status_private') },
+        { value: 'fully', text: this.$t('project.status_fully_text'), transValue: this.$t('project.status_fully') },
+        { value: 'partially', text: this.$t('project.status_partially_text'), transValue: this.$t('project.status_partially') },
+        { value: 'minimally', text: this.$t('project.status_minimally_text'), transValue: this.$t('project.status_minimally') }
       ],
       tmp_buffer_project: {
         id: null,
@@ -325,150 +252,68 @@ export default {
         },
         temporaryUrl: '',
         invite_emails: [],
-        tmp_invite_emails: []
+        tmp_invite_emails: [],
+        use_camelot: isCamelotEnabled()
       },
-      tmp_buffer_project_list: {
-        id: null,
-        name: '',
-        organization: this.$route.params.id,
-        project_id: ''
-      },
-      buffer_project: {
-        id: null,
-        name: '',
-        description: '',
-        private: true,
-        public_type: 'private',
-        license_type: 'CC-BY-NC-ND',
-        organization: this.$route.params.id,
-        review_question: '',
-        published_status: false,
-        complete_by_author: true,
-        url_doi: null,
-        authors: '',
-        lists_authors: '',
-        author: '',
-        author_email: '',
-        is_public: false,
-        sharedType: 0,
-        sharedTo: '',
-        sharedToError: '',
-        sharedTokenOnOff: false,
-        sharedToken: '',
-        sharedCan: {
-          read: [],
-          write: []
-        },
-        temporaryUrl: '',
-        invite_emails: [],
-        tmp_invite_emails: []
-      },
-      buffer_project_list: {
-        id: null,
-        name: '',
-        organization: this.$route.params.id,
-        project_id: ''
-      },
-      org: {
-        _id: '',
-        groups: [],
-        hidden_base_templates: [],
-        id: '',
-        logo_url: '',
-        name: '',
-        organization: '',
-        personal_organization: '',
-        project_order: [],
-        warning_message: '',
-        plan: '',
-        projects: []
-      },
+      buffer_project: {},
       users_allowed: [],
       projects: [],
-      modalCloneId: null,
-      modalCloneNewId: null,
-      newReferences: [],
-      hashId: null
+      searchQuery: '',
+      hashId: null,
+      canEditProject: false,
+      camelotLogo: require('@/assets/camelot-logo.svg')
     }
   },
-  mounted() {
+  computed: {
+    // La UI solo sabe crear proyectos en el workspace personal: organizationForm
+    // fija data.organization = user.personal_organization para todo proyecto nuevo.
+    // No entra allow_to_write aca: ese booleano es por proyecto, y al crear todavia
+    // no hay proyecto contra el cual evaluarlo.
+    canCreateProject () {
+      const personalOrg = this.$store.state.user.personal_organization
+      // Sin org personal (sesion a medio cargar, cache offline vieja) no se ofrece
+      // crear: sin ese id el POST saldria sin organization y el backend lo rechaza.
+      // El guard tambien evita el falso positivo de undefined === undefined.
+      if (!personalOrg) return false
+      return personalOrg === this.$route.params.id
+    },
+    filteredProjects () {
+      if (!this.searchQuery) return this.projects
+      const query = this.searchQuery.toLowerCase()
+      return this.projects.filter(project => {
+        return (
+          (project.name && project.name.toLowerCase().includes(query)) ||
+          (project.description && project.description.toLowerCase().includes(query)) ||
+          (project.review_question && project.review_question.toLowerCase().includes(query)) ||
+          (project.author && project.author.toLowerCase().includes(query)) ||
+          (project.list_authors && project.list_authors.toLowerCase().includes(query))
+        )
+      })
+    }
+  },
+  created () {
+    this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
+  },
+  mounted () {
     this.getProjects()
   },
-  watch: {
-    'buffer_project.sharedTo': function () {
-      const project = this.buffer_project
-      let regex = /\S+@\S+\.\S+/
-      let enabledButton = true
-      if (Object.prototype.hasOwnProperty.call(project, 'sharedTo')) {
-        const emails = this.buffer_project.sharedTo.split(',')
-        for (let email of emails) {
-          if (!regex.test(email)) {
-            enabledButton = false
-          }
-        }
-      } else {
-        enabledButton = false
-      }
-      this.ui.sharedProject.enabledToShare = enabledButton
-    },
-    'buffer_project.sharedTokenOnOff': function () {
-      let project = this.buffer_project
-      let isPublic = false
-      if (Object.prototype.hasOwnProperty.call(project, 'sharedTokenOnOff')) {
-        if (project.sharedTokenOnOff) {
-          if (!project.sharedToken.length) {
-            project.sharedToken = this.randomString(16, 'bLB8OBkcwzbHLF14MrhMvWCX7Zkfz5jqVPY1vkdU97OOdZVc')
-          }
-          project.temporaryUrl = window.location.origin + '/preview/isoq/' + project.organization + '/' + project.id + '/' + project.sharedToken
-          isPublic = true
-        } else {
-          project.sharedToken = ''
-          project.temporaryUrl = ''
-          isPublic = false
-        }
-      } else {
-        project.sharedToken = ''
-        project.temporaryUrl = ''
-        isPublic = false
-      }
-      if (Object.prototype.hasOwnProperty.call(project, 'id') && project.id !== null) {
-        const params = {
-          sharedToken: project.sharedToken,
-          is_public: isPublic,
-          temporaryUrl: project.temporaryUrl,
-          project_id: project.id
-        }
-        axios.patch('/api/sharedLink', { params })
-          .then(() => { })
-          .catch((error) => {
-            console.log(error)
-          })
-      }
-    }
-  },
   methods: {
-    getProjectById: async function (params) {
+    dismissCamelotBanner () {
+      this.showCamelotBanner = false
       try {
-        const response = await axios.get('/api/isoqf_projects', { params: params })
-        return response
-      } catch (error) {
-        console.log(error)
-      }
-    },
-    axiosGetProjects: async function (organizationId) {
-      try {
-        return axios.get('/api/isoqf_projects', {
-          params: {
-            organization: organizationId
-          }
-        })
-      } catch (error) {
-        console.log(error)
+        localStorage.setItem(CAMELOT_BANNER_KEY, '1')
+      } catch (e) {
+        // Sin storage (modo privado): se cierra igual, sólo que vuelve a salir la próxima vez.
       }
     },
     getProjects: function () {
-      axios.get('/api/getProjects')
+      // El slot `table-busy` colapsa el `tbody` y el navegador clampea la posición.
+      // Punto único: acá pasan crear, editar, borrar, duplicar y dejar un proyecto.
+      this.holdScrollPosition()
+      this.ui.projectTable.isBusy = true
+      Api.get('/getProjects')
         .then((response) => {
+          this.projectsLoadError = false
           this.projects = []
           let _projects = []
           for (const project of response.data) {
@@ -493,8 +338,10 @@ export default {
           }
         }).catch((error) => {
           console.log(error)
+          this.projectsLoadError = true
+        }).finally(() => {
+          this.ui.projectTable.isBusy = false
         })
-      this.ui.projectTable.isBusy = false
     },
     processProject: function (project) {
       if (!Object.prototype.hasOwnProperty.call(project, 'can_write')) {
@@ -506,11 +353,35 @@ export default {
       if (!Object.prototype.hasOwnProperty.call(project, 'created_at')) {
         project.created_at = 0
       }
-      if (
-        project.organization === this.$store.state.user.personal_organization ||
-        project.can_read.includes(this.$store.state.user.id) ||
-        project.can_write.includes(this.$store.state.user.id)
-      ) {
+
+      const currentUserId = this.$store.state.user.id
+
+      // Misma política que los booleanos de permisos de más abajo: si el backend
+      // los mandó, mandan ellos. /getProjects ya filtra por permisos
+      // (isoq_server_py310, services/project_service.py:288-293), así que todo lo
+      // que llega acá es visible para este usuario y recalcular la regla sólo
+      // puede QUITAR proyectos que el servidor sí autorizó. Cuando las dos copias
+      // divergen, el síntoma es "me compartieron un proyecto y no lo veo".
+      //
+      // El cálculo local queda para la caché offline, que puede tener proyectos
+      // guardados antes de que el backend empezara a mandar estos campos.
+      const hasBackendPermissions =
+        typeof project.is_owner === 'boolean' &&
+        typeof project.allow_to_write === 'boolean' &&
+        typeof project.allow_to_read === 'boolean'
+
+      const userHasAccess = hasBackendPermissions
+        ? (project.is_owner || project.allow_to_write || project.allow_to_read)
+        : (
+          project.organization === this.$store.state.user.personal_organization ||
+          project.can_read.includes(currentUserId) ||
+          project.can_write.includes(currentUserId) ||
+          // Fallback: verificar en can_read_users y can_write_users (Fase 2: backend devuelve objetos)
+          (project.can_read_users && Array.isArray(project.can_read_users) && project.can_read_users.some(u => u.id === currentUserId)) ||
+          (project.can_write_users && Array.isArray(project.can_write_users) && project.can_write_users.some(u => u.id === currentUserId))
+        )
+
+      if (userHasAccess) {
         if (!Object.prototype.hasOwnProperty.call(project, 'sharedToken')) {
           project.sharedToken = ''
         }
@@ -535,28 +406,24 @@ export default {
         if (!Object.prototype.hasOwnProperty.call(project, 'tmp_invite_emails')) {
           project.tmp_invite_emails = []
         }
-        project.is_owner = false
-        project.allow_to_write = false
-        project.allow_to_read = false
-        if (project.organization === this.$store.state.user.personal_organization) {
-          project.is_owner = true
-          project.allow_to_write = true
-          project.allow_to_read = true
-        } else {
-          if (project.organization !== this.$store.state.user.personal_organization) {
-            project.is_owner = false
-          }
-          if (Object.prototype.hasOwnProperty.call(project, 'can_read')) {
+
+        // Se reutiliza hasBackendPermissions, calculado arriba para el gate de
+        // acceso: los dos responden la misma pregunta y deben responderla igual.
+        if (!hasBackendPermissions) {
+          project.is_owner = false
+          project.allow_to_write = false
+          project.allow_to_read = false
+          if (project.organization === this.$store.state.user.personal_organization) {
+            project.is_owner = true
+            project.allow_to_write = true
+            project.allow_to_read = true
+          } else {
             if (project.can_read.includes(this.$store.state.user.id)) {
               project.allow_to_read = true
             }
-          }
-          if (Object.prototype.hasOwnProperty.call(project, 'can_write')) {
             if (project.can_write.includes(this.$store.state.user.id)) {
               project.allow_to_write = true
             }
-          } else {
-            project.can_write = []
           }
         }
         return project
@@ -564,393 +431,226 @@ export default {
         return {}
       }
     },
-    modalNotification: function () {
-      this.$refs['new-project'].hide()
-      this.getProjects()
-    },
-    save: function (e) {
-      e.preventDefault()
-      this.$refs['organizationForm'].save()
-    },
-    countDownChanged(dismissCountDown) {
-      this.ui.dismissCounters.dismissCountDown = dismissCountDown
-    },
-    ModalAddList: function (idProject) {
-      this.buffer_project_list.project_id = idProject
-      this.$refs['new-project-list'].show()
-    },
-    AddOrUpdateProjectList: function () {
-      if (this.buffer_project_list.id) {
-        this.updateProjectList()
-      } else {
-        axios.post('/api/isoqf_lists', this.buffer_project_list)
-          .then((response) => {
-            this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
-            this.$refs['new-project-list'].hide()
-            // get project lists
-            this.buffer_project_list = JSON.parse(JSON.stringify(this.tmp_buffer_project_list))
-            this.getProjects()
-          })
-          .catch((error) => {
-            this.ui.dismissCounters.dismissCountDown = this.ui.dismissCounters.dismisSec
-            console.log('error list', error)
-            this.$refs['new-project-list'].show()
-          })
-      }
-    },
-    editProjectList: function (projectPosition, listPosition) {
-      this.buffer_project_list = JSON.parse(JSON.stringify(this.projects[projectPosition].lists[listPosition]))
-      this.$refs['new-project-list'].show()
-    },
-    cleanProjectList: function () {
-      this.buffer_project_list = JSON.parse(JSON.stringify(this.tmp_buffer_project_list))
-    },
     cleanProject: function () {
       this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
     },
-    updateProjectList: function () {
-      axios.patch(`/api/isoqf_lists/${this.buffer_project_list.id}`, this.buffer_project_list)
-        .then((response) => {
-          this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
-          this.buffer_project_list = JSON.parse(JSON.stringify(this.tmp_buffer_project_list))
-          this.getProjects()
-          this.$refs['new-project-list'].hide()
-          this.ui.projectTable.isBusy = true
-        })
-        .catch((error) => {
-          console.log(error)
-        })
+    setProcessing: function (status) {
+      this.ui.projectTable.isBusy = status
     },
+
     openModalNewFindingTable: function () {
       this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
-      this.$refs['new-project'].show()
-    },
-    closeModalProject: function () {
-      this.buffer_project = JSON.parse(JSON.stringify(this.tmp_buffer_project))
+      this.canEditProject = true
+      this.$refs.projectFormModal.show()
     },
     openModalEditProject: function (project) {
-      let _project = JSON.parse(JSON.stringify(project))
-      if (!Object.prototype.hasOwnProperty.call(_project, 'license_type')) {
-        _project.license_type = 'CC-BY-NC-ND'
-      }
-      if (Object.prototype.hasOwnProperty.call(_project, 'license_type')) {
-        if (_project.license_type === '') {
-          _project.license_type = 'CC-BY-NC-ND'
-        }
-      }
-
-      this.buffer_project = _project
-      this.$refs['new-project'].show()
+      this.buffer_project = this.withDefaultLicense(JSON.parse(JSON.stringify(project)))
+      // Sólo el permiso: el lock de propiedades lo toma el modal al abrirse. Antes se tomaba
+      // acá el lock de PROYECTO, que congelaba los pasos 1–4 para todo el equipo.
+      this.canEditProject = (this.$store.state.user.personal_organization === this.$route.params.id) ||
+        !!project.allow_to_write
+      this.$refs.projectFormModal.show()
     },
+    onProjectRefreshed: function (fresh) {
+      this.buffer_project = this.withDefaultLicense(JSON.parse(JSON.stringify(fresh)))
+    },
+    withDefaultLicense: function (project) {
+      if (!project.license_type) project.license_type = 'CC-BY-NC-ND'
+      return project
+    },
+    onProjectSaved: function () {
+      this.getProjects()
+    },
+
     modalRemoveProject: function (project) {
       this.buffer_project = JSON.parse(JSON.stringify(project))
-      this.$refs['modal-remove-project'].show()
+      this.usersCanList(project.id)
+      this.$refs.removeProjectModal.show()
     },
-    removeProject: function () {
-      this.ui.projectTable.isBusy = true
-      axios.delete(`/api/remove/project/${this.buffer_project.id}`)
-        .then((response) => {
-          if (response.data.status) {
-            this.getProjects()
-            this.ui.projectTable.isBusy = false
-          } else {
-            this.ui.projectTable.isBusy = false
-            console.log(response.data)
-          }
-        })
-        .catch((error) => {
-          console.log(error)
-          this.ui.projectTable.isBusy = false
-        })
+    onProjectRemoved: function () {
+      this.getProjects()
     },
-    getFindings: function (id) {
-      const params = {
-        organization: this.$route.params.id,
-        list_id: id
+
+    openModalLeaveProject: function (project) {
+      this.buffer_project = JSON.parse(JSON.stringify(project))
+      this.$refs.leaveProjectModal.show()
+    },
+    onProjectLeft: function () {
+      this.getProjects()
+    },
+
+    openCloneModal: function (project) {
+      this.buffer_project = JSON.parse(JSON.stringify(project))
+      this.ui.copy = {
+        project: false,
+        lists: false,
+        references: false,
+        findings: false,
+        replaceReferences: false,
+        copyOf: false,
+        referencesTable: false,
+        showWarning: null,
+        disableCloneModalBtn: false
       }
-      axios.get('/api/isoqf_findings', { params })
-        .then((response) => {
-          if (response.data.length) {
-            let requestsFindings = []
-            const findings = response.data
-            for (let finding of findings) {
-              this.getExtractedData(finding.id)
-              requestsFindings.push(axios.delete(`/api/isoqf_findings/${finding.id}`))
-            }
-            this.processRequests(requestsFindings)
-          }
-        })
+      this.$refs.cloneProjectModal.show()
     },
-    getExtractedData: function (id) {
-      const params = {
-        organization: this.$route.params.id,
-        finding_id: id
-      }
-      axios.get('/api/isoqf_extracted_data', { params })
-        .then((response) => {
-          let requestsExtractedData = []
-          const extractedData = response.data
-          for (let data of extractedData) {
-            requestsExtractedData.push(axios.delete(`/api/isoqf_extracted_data/${data.id}`))
-          }
-          this.processRequests(requestsExtractedData)
-        })
-        .catch((error) => {
-          console.log(error)
-        })
+    updateCopyState: function ({ key, value }) {
+      this.ui.copy[key] = value
     },
-    processRequests: function (requests) {
-      axios.all(requests)
-        .then(() => {
-          // console.log(responses)
-        })
-        .catch((error) => {
-          console.log(error)
-        })
+    onCloneStarted: function () {
+      this.ui.copy.showWarning = true
     },
+    onProjectCloned: function () {
+      this.getProjects()
+    },
+
     usersCanList: function (id) {
-      this.users_allowed = []
-      let _project = JSON.parse(JSON.stringify(this.buffer_project))
-      if (Object.prototype.hasOwnProperty.call(_project, 'can_read')) {
-        for (let user of _project.can_read) {
-          axios.get(`/users/${user}`)
-            .then((response) => {
-              const _user = response.data
-              if (_user.status) {
-                _user.user_can = 0
-                _user.project_id = _project.id
-                // _user.index = index
-                this.users_allowed.push(_user)
-              }
-            })
+      const currentUserId = this.$store.state.user.id
+      let _project = this.buffer_project
+      const userMap = new Map() // Deduplicación: user.id o user.email → user object
+      const hasFallback = ref => !ref || !Array.isArray(ref) || ref.length === 0
+
+      // Intenta usar can_read_users (con estado active/inactive)
+      if (_project.can_read_users && Array.isArray(_project.can_read_users) && _project.can_read_users.length > 0) {
+        for (let user of _project.can_read_users) {
+          if (user.id === currentUserId) continue
+          if (!userMap.has(user.id)) {
+            user.user_can = 0
+            user.project_id = _project.id
+            user.state = deriveUserState(user)
+            userMap.set(user.id, user)
+          }
         }
+      } else if (hasFallback(_project.can_read_users) && _project.can_read && Array.isArray(_project.can_read) && _project.can_read.length > 0) {
+        // Fallback: can_read contiene solo IDs, hacer API calls (compatibilidad retroactiva)
+        const readPromises = _project.can_read
+          .filter(userId => userId !== currentUserId)
+          .map(userId => Api.get(`/users/${userId}`).then((response) => {
+            const _user = response.data
+            if (_user) {
+              _user.user_can = 0
+              _user.project_id = _project.id
+              _user.state = deriveUserState(_user)
+              userMap.set(_user.id, _user)
+            }
+          }))
+        Promise.all(readPromises).then(() => {
+          this.buildUsersList(userMap)
+        })
+        return
       }
-      if (Object.prototype.hasOwnProperty.call(_project, 'can_write')) {
-        for (let user of _project.can_write) {
-          axios.get(`/users/${user}`)
-            .then((response) => {
-              const _user = response.data
-              if (_user.status) {
-                _user.user_can = 1
-                _user.project_id = _project.id
-                // _user.index = index
-                this.users_allowed.push(_user)
-              }
-            })
+
+      // Intenta usar can_write_users (con estado active/inactive, sobrescribe read)
+      if (_project.can_write_users && Array.isArray(_project.can_write_users) && _project.can_write_users.length > 0) {
+        for (let user of _project.can_write_users) {
+          if (user.id === currentUserId) continue
+          user.user_can = 1
+          user.project_id = _project.id
+          user.state = deriveUserState(user)
+          userMap.set(user.id, user) // Sobrescribe can_read si existe
         }
+      } else if (hasFallback(_project.can_write_users) && _project.can_write && Array.isArray(_project.can_write) && _project.can_write.length > 0) {
+        // Fallback: can_write contiene solo IDs, hacer API calls
+        const writePromises = _project.can_write
+          .filter(userId => userId !== currentUserId)
+          .map(userId => Api.get(`/users/${userId}`).then((response) => {
+            const _user = response.data
+            if (_user) {
+              _user.user_can = 1
+              _user.project_id = _project.id
+              _user.state = deriveUserState(_user)
+              userMap.set(_user.id, _user) // Sobrescribe can_read si existe
+            }
+          }))
+        Promise.all(writePromises).then(() => {
+          this.buildUsersList(userMap)
+        })
+        return
       }
+
+      // Nota: pendientes NO se incluyen en users_allowed
+      // Se muestran en su propia sección "Pending Access"
+
+      this.buildUsersList(userMap)
     },
-    modalShareOptions: function (id, tabIndex = 0) {
+    buildUsersList: function (userMap) {
+      this.users_allowed = Array.from(userMap.values())
+    },
+    modalShareOptions: function (project, tabIndex = 0) {
       this.ui.tabIndex = tabIndex
-      this.buffer_project = {}
-      for (let p of this.projects) {
-        if (p.id === id) {
-          this.buffer_project = p
-        }
-      }
-      // this.buffer_project.index = index
+      this.buffer_project = JSON.parse(JSON.stringify(project))
       if (Object.prototype.hasOwnProperty.call(this.buffer_project, 'sharedTo')) {
         this.buffer_project.sharedTo = ''
       }
-      this.usersCanList(id)
-      this.$refs['modal-share-options'].show()
+      this.usersCanList(project.id)
+      this.$refs.shareProjectModal.show()
     },
-    addEmailForShare: function () {
-      let emails = this.buffer_project.sharedTo.split(',')
-      this.buffer_project.tmp_invite_emails = emails.map(e => {
-        if (e !== this.$store.state.user.name) {
-          return e.trim().toLowerCase()
+    onProjectShared: function (updatedProject) {
+      const project = this.processProject(updatedProject)
+      if (Object.keys(project).length) {
+        // Merge inteligente con spread operator para forzar reactividad en Vue
+        // Actualiza arrays de usuarios y limpia formulario de invitación
+        this.buffer_project = {
+          ...this.buffer_project,
+          can_read_users: project.can_read_users || this.buffer_project.can_read_users,
+          can_write_users: project.can_write_users || this.buffer_project.can_write_users,
+          pending_users: project.pending_users || this.buffer_project.pending_users,
+          invite_emails: project.invite_emails || this.buffer_project.invite_emails,
+          sharedTo: '',
+          tmp_invite_emails: []
         }
+
+        this.updateProjectInList(project)
+        this.usersCanList(project.id)
+      }
+    },
+    onUserUnshared: function (projectId) {
+      Api.get(`/isoqf_projects/${projectId}`).then((response) => {
+        if (response.status === 200 && response.data) {
+          // Backend devuelve objeto único con ruta /isoqf_projects/{id}
+          const projectData = Array.isArray(response.data) ? response.data[0] : response.data
+          const project = this.processProject(projectData)
+          if (Object.keys(project).length) {
+            // Merge inteligente: actualiza arrays de usuarios y limpia formulario
+            this.buffer_project = {
+              ...this.buffer_project,
+              can_read_users: project.can_read_users || this.buffer_project.can_read_users,
+              can_write_users: project.can_write_users || this.buffer_project.can_write_users,
+              pending_users: project.pending_users || this.buffer_project.pending_users,
+              invite_emails: project.invite_emails || this.buffer_project.invite_emails,
+              sharedTo: '',
+              tmp_invite_emails: []
+            }
+            this.updateProjectInList(project)
+            this.usersCanList(projectId)
+          }
+        }
+      }).catch((error) => {
+        // El acceso se quitó, pero la lista no se pudo refrescar: lo que se ve puede estar viejo.
+        console.log('onUserUnshared - error:', error)
+        if (!(error && error.isOfflineError)) this.$notify.error(this.$t('notifications.load_error'))
       })
     },
-    saveSharedProject: async function () {
-      const sharedEmails = this.buffer_project.tmp_invite_emails.join()
-      const projectId = this.buffer_project.id
-      const params = {
-        current_user: this.$store.state.user.name,
-        emails: sharedEmails,
-        user_can: this.buffer_project.sharedType,
-        org: this.$route.params.id
-      }
-      await axios.post(`/share/project/${projectId}`, params)
-        .then((response) => {
-          if (response.status === 200) {
-            const project = this.processProject(response.data[0])
-            if (Object.keys(project).length) {
-              this.buffer_project = project
-              const projects = JSON.parse(JSON.stringify(this.projects))
-              let _projects = []
-              for (let p of projects) {
-                if (p.id === project.id) {
-                  _projects.push(project)
-                } else {
-                  _projects.push(p)
-                }
-              }
-              this.projects = _projects
-              this.buffer_project.sharedTo = ''
-              this.buffer_project.tmp_invite_emails = []
-              this.usersCanList(project.id)
-            }
-          }
-        }).catch((error) => {
-          console.log(error)
-        })
+    onPermissionChanged: function (project) {
+      this.buffer_project = project
+      this.getProjects()
     },
-    removeUser: async function (project, params) {
-      try {
-        const data = await axios.post(`/share/project/${project}/unshare`, null, { params: params })
-        return data
-      } catch (error) {
-        console.log('errors: => ', error)
-      }
+    onSharedLinkGenerated: function (data) {
+      const { projectId, sharedToken } = data
+      this.buffer_project.sharedToken = sharedToken
+      this.buffer_project.sharedTokenOnOff = true
+      this.updateProjectInList(this.buffer_project)
     },
-    unshare: function (_index, userId) {
-      const projectId = this.buffer_project.id
-      const params = {
-        'user_id': userId,
-        'org_id': this.$route.params.id,
-        'current_user': this.$store.state.user.id
-      }
-      this.removeUser(projectId, params)
-        .then((response) => {
-          if (response.status === 200) {
-            this.getProjectById({ id: projectId })
-              .then((response) => {
-                if (response.status === 200) {
-                  const project = this.processProject(response.data[0])
-                  if (Object.keys(project).length) {
-                    this.buffer_project = project
-                    const projects = JSON.parse(JSON.stringify(this.projects))
-                    let _projects = []
-                    for (let p of projects) {
-                      if (p.id === project.id) {
-                        _projects.push(project)
-                      } else {
-                        _projects.push(p)
-                      }
-                    }
-                    this.projects = _projects
-                    this.usersCanList(project.id)
-                  }
-                }
-              })
-          }
-        })
-    },
-    unshareInvited: function (email) {
-      const projectId = this.buffer_project.id
-      axios.post(`/share/project/${projectId}/unshare?email=${email}&org_id=${this.$route.params.id}&current_user=${this.$store.state.user.id}`)
-        .then((response) => {
-          let _response = response.data
-          _response.tmp_invite_emails = []
-          this.projects[this.buffer_project.index] = _response
-          this.buffer_project.invite_emails = _response.invite_emails
-        })
-        .catch((error) => {
-          console.log(error)
-        })
-    },
-    removeSharedEmail: function (index) {
-      this.buffer_project.tmp_invite_emails.splice(index, 1)
-    },
-    randomString: function (len, charSet) {
-      charSet = charSet || 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-      var randomString = ''
-      for (var i = 0; i < len; i++) {
-        var randomPoz = Math.floor(Math.random() * charSet.length)
-        randomString += charSet.substring(randomPoz, randomPoz + 1)
-      }
-      return randomString
-    },
-    changePermission: function (projectId, userId, option, index) {
-      const params = {
-        'user_id': userId,
-        'option': option
-      }
-      axios.patch(`/share/project/${projectId}/options-update`, params)
-        .then((response) => {
-          const project = response.data[0]
-          // this.projects[index] = project
-          this.buffer_project = project
-          this.getProjects()
-        }).catch((error) => {
-          console.log(error)
-        })
-    },
-    generateACopyOfAProject: async function () {
-      this.ui.copy.project = true
-      axios.get(`/api/clone/project/${this.buffer_project.id}/org/${this.$route.params.id}`)
-        .then(() => {
-          this.ui.copy.project = false
-          this.getProjects()
-        })
-        .catch((error) => {
-          if (error.response) {
-            // Request made and server responded
-            console.log(error.response.data)
-            console.log(error.response.status)
-            console.log(error.response.headers)
-          } else if (error.request) {
-            // The request was made but no response was received
-            console.log('Request', error.request)
-          } else {
-            // Something happened in setting up the request that triggered an Error
-            console.log('Error', error.message)
-          }
-        })
-    },
-    openCloneModal: function (id) {
-      this.buffer_project = {}
+    updateProjectInList: function (project) {
+      let _projects = []
       for (let p of this.projects) {
-        if (p.id === id) {
-          this.buffer_project = p
+        if (p.id === project.id) {
+          _projects.push(project)
+        } else {
+          _projects.push(p)
         }
       }
-      this.modalCloneId = id
-      this.$bvModal.show('clone-modal')
-    },
-    startCloning: function (event) {
-      event.preventDefault()
-      this.ui.copy.showWarning = true
-      this.ui.copy.disableCloneModalBtn = true
-
-      if (this.modalCloneId !== null || this.modalCloneId !== '') {
-        this.generateACopyOfAProject(this.modalCloneId)
-      }
-    },
-    closeCloneModal: function () {
-      this.ui.copy.showWarning = null
-      this.modalCloneId = null
-      this.modalCloneNewId = null
-      this.ui.copy.disableCloneModalBtn = false
-      this.buffer_project = this.tmp_buffer_project
-      this.$bvModal.hide('clone-modal')
-    },
-    openModalLeaveProject: function (data) {
-      this.buffer_project = {}
-      for (let p of this.projects) {
-        if (p.id === data.id) {
-          this.buffer_project = p
-        }
-      }
-      this.$bvModal.show('unlink-project')
-    },
-    leaveProject: function () {
-      const userId = this.$store.state.user.id
-      axios.post(`/project/${this.buffer_project.id}/unsubscribe?userId=${userId}`)
-        .then((r) => {
-          this.getProjects()
-        })
-        .catch((e) => {
-          console.log(e)
-        })
-
-      this.$bvModal.hide('unlink-project')
-    },
-    cancelLeaveProject: function () {
-      this.buffer_project = this.tmp_buffer_project
-      this.$bvModal.hide('unlink-project')
+      this.projects = _projects
     }
   }
 }
@@ -973,14 +673,6 @@ div>>>table#organizations thead th:last-child {
   width: 30%;
 }
 
-/* div >>>
-    table#organizations tbody tr td button {
-      display: none;
-    }
-  div >>>
-    table#organizations tbody tr:hover td button {
-      display: inline;
-    } */
 div>>>table#organizations tbody td:last-child {
   text-align: right;
 }
