@@ -1116,6 +1116,9 @@
     "password_error": "Não foi possível alterar a sua palavra-passe. Tente novamente."
   },
   "updates": {
+    "feb_2026": "Fevereiro 2026",
+    "publish_requirements_title": "Requisitos mínimos para publicar na base de dados do iSoQ",
+    "publish_requirements_desc": "Para publicar uma tabela Interactive Summary of Qualitative Findings (iSoQ) na base de dados pública do iSoQ, agora é necessário cumprir critérios mínimos. Os nomes dos autores da revisão, o autor correspondente, o e-mail do autor correspondente e a pergunta da revisão são campos obrigatórios nas Propriedades do projeto. A tabela iSoQ também deve ter pelo menos um achado da revisão com uma avaliação GRADE-CERQual completa. Se informações obrigatórias forem removidas após a publicação na base de dados, o projeto voltará a ser \"privado\" e deixará de ser visível na base de dados. Essas mudanças ajudam a garantir que os iSoQs da base de dados tenham um nível mínimo de transparência e completude.",
     "feb_2025": "Fevereiro 2025",
     "dec_2024": "Dezembro 2024",
     "may_2024": "Maio 2024",
