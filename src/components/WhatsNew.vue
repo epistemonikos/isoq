@@ -9,6 +9,12 @@
       <!-- desde aqui -->
       <h3>{{ $t('whats_new.subtitle') }}</h3>
       <p>{{ $t('whats_new.desc') }}</p>
+      <!-- February 2026 -->
+      <h3>{{ $t('updates.feb_2026') }}</h3>
+      <p class="font-weight-bold">{{ $t('updates.publish_requirements_title') }}</p>
+      <ul>
+        <li>{{ $t('updates.publish_requirements_desc') }}</li>
+      </ul>
       <!-- February 2025 -->
       <h3>{{ $t('updates.feb_2025') }}</h3>
       <p class="font-weight-bold">{{ $t('updates.assessment_no_delete_title') }}</p>
