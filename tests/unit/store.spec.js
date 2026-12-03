@@ -459,3 +459,83 @@ describe('action: login — cada rechazo dice cuál es', () => {
   })
 })
 
+
+/**
+ * El login no trae los flags de privilegio a propósito (backend a5570f7, `_LOGIN_SAFE_FIELDS`
+ * en auth_server/controllers/core.py): `superadmin` y `support` sólo llegan por /auth/user.
+ * Guardar la respuesta del login tal cual dejaba a un admin sin flags hasta recargar: la
+ * guarda de main.js rebotaba /admin («Redirected when going from /login?redirect=/admin
+ * to /admin via a navigation guard») y el menú no mostraba Admin.
+ */
+describe('action: login — completa el usuario con /auth/user', () => {
+  // Formas reales: /auth/login → {status, user, access_token} con sólo los campos seguros;
+  // /auth/user → el usuario entero en la raíz con status 'logged'.
+  const LOGIN_RESPONSE = {
+    data: {
+      status: 'logged',
+      user: { id: 'u1', first_name: 'Ada', personal_organization: 'org1', status: 'logged' },
+      access_token: 'login-token'
+    }
+  }
+  const FULL_USER = {
+    data: { id: 'u1', first_name: 'Ada', personal_organization: 'org1', superadmin: true, support: false, status: 'logged' }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    localStorage.clear()
+    store.replaceState(emptyState())
+  })
+
+  it('al resolver, state.user ya trae los flags de admin', async () => {
+    Api.post.mockImplementation(url => Promise.resolve(url === '/auth/login' ? LOGIN_RESPONSE : FULL_USER))
+
+    await store.dispatch('login', { username: 'ada@example.org', password: 'x' })
+
+    expect(Api.post).toHaveBeenCalledWith('/auth/user', null)
+    expect(store.state.user.superadmin).toBe(true)
+    expect(store.state.user.support).toBe(false)
+  })
+
+  it('conserva el token del login y el correo tipeado', async () => {
+    Api.post.mockImplementation(url => Promise.resolve(url === '/auth/login' ? LOGIN_RESPONSE : FULL_USER))
+
+    await store.dispatch('login', { username: 'ada@example.org', password: 'x' })
+
+    expect(store.state.token).toBe('login-token')
+    expect(store.state.user.access_token).toBe('login-token')
+    expect(store.state.user.username).toBe('ada@example.org')
+    expect(store.getters.isLoggedIn).toBe(true)
+  })
+
+  it('si /auth/user falla, el login igual entra con lo que trajo', async () => {
+    Api.post.mockImplementation(url => url === '/auth/login'
+      ? Promise.resolve(LOGIN_RESPONSE)
+      : Promise.reject(Object.assign(new Error('Network Error'), { response: { data: { status: 'error' } } })))
+
+    await store.dispatch('login', { username: 'ada@example.org', password: 'x' })
+
+    expect(store.getters.isLoggedIn).toBe(true)
+    expect(store.state.user.id).toBe('u1')
+    expect(store.state.user.superadmin).toBeUndefined()
+  })
+
+  it('si /auth/user dice not_logged, no pisa al usuario recién logueado', async () => {
+    Api.post.mockImplementation(url => Promise.resolve(url === '/auth/login'
+      ? LOGIN_RESPONSE
+      : { data: { status: 'not_logged' } }))
+
+    await store.dispatch('login', { username: 'ada@example.org', password: 'x' })
+
+    expect(store.getters.isLoggedIn).toBe(true)
+    expect(store.state.user.id).toBe('u1')
+  })
+
+  it('con credenciales rechazadas no pregunta por el usuario', async () => {
+    Api.post.mockImplementation(() => Promise.resolve({ data: { status: 'invalid_credentials' } }))
+
+    await expect(store.dispatch('login', { username: 'ada@example.org', password: 'x' })).rejects.toBeTruthy()
+
+    expect(Api.post).not.toHaveBeenCalledWith('/auth/user', null)
+  })
+})
