@@ -808,3 +808,85 @@ describe('StepFour.vue — permiso perdido con el modal abierto', () => {
     wrapper.destroy()
   })
 })
+
+// #428: el cartel de otra granularidad promete que desaparece solo cuando la otra persona
+// termina; la celda abierta vuelve a pedir su lock mientras el modal siga en ella.
+describe('StepFour.vue — reintento tras negativa por otra granularidad (#428)', () => {
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
+  const DENIED = { success: false, lockedBy: 'Ana López', reason: 'locked_at_another_granularity' }
+  const leafCalls = () => LockService.acquireRef.mock.calls.filter(([, ref]) => ref === 'ref1::s0::o0')
+  let wrapper
+
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    jest.useFakeTimers()
+    wrapper = createWrapper()
+    await settle()
+  })
+  afterEach(() => {
+    wrapper.destroy()
+    jest.useRealTimers()
+  })
+
+  async function openDenied (reason = 'locked_at_another_granularity') {
+    LockService.acquireRef.mockImplementation((_p, ref) => Promise.resolve(
+      ref === 'ref1::s0::o0' ? { ...DENIED, reason } : { success: true }
+    ))
+    wrapper.vm.openModal(0, { index: 0, item: { ref_id: 'ref1', authors: 'A' } }, 0)
+    await settle()
+  }
+
+  it('cuando la otra persona suelta, la celda deja de estar en solo lectura', async () => {
+    await openDenied()
+    // Abrir ya pide la celda dos veces (la llamada de openModal y el watcher de
+    // activeLeafRef): se cuenta desde ahí.
+    const base = leafCalls().length
+    expect(wrapper.vm.cellLockNoticeKey(0, 0)).toBe('lock.locked_at_another_granularity')
+
+    jest.advanceTimersByTime(15000)
+    await settle()
+    expect(leafCalls()).toHaveLength(base + 1)
+    expect(wrapper.vm.cellLockNoticeKey(0, 0)).toBe('lock.locked_at_another_granularity')
+
+    LockService.acquireRef.mockResolvedValue({ success: true })
+    jest.advanceTimersByTime(15000)
+    await settle()
+
+    expect(leafCalls()).toHaveLength(base + 2)
+    expect(wrapper.vm.isCellReadOnly(0, 0)).toBe(false)
+    expect(wrapper.vm.cellLockNoticeKey(0, 0)).toBeNull()
+  })
+
+  it('pasar a otra celda corta el reintento de la anterior', async () => {
+    await openDenied()
+    const base = leafCalls().length
+
+    wrapper.vm.selectedMeta = 1
+    await settle()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(leafCalls()).toHaveLength(base)
+  })
+
+  it('cerrar el modal corta el reintento', async () => {
+    await openDenied()
+    const base = leafCalls().length
+
+    wrapper.vm.onAssessmentModalClosed()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(leafCalls()).toHaveLength(base)
+  })
+
+  it('con otro motivo no reintenta', async () => {
+    await openDenied('locked_by_other_user')
+    const base = leafCalls().length
+
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(leafCalls()).toHaveLength(base)
+  })
+})

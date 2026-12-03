@@ -168,6 +168,7 @@ import { copyItemMetadata } from '@/utils/itemMetadata'
 import { extractedDataRowLockKey, foreignRowLock } from '@/utils/extractedDataLockKeys'
 import refLockStateMixin from '@/mixins/refLockStateMixin'
 import referenceDeletedMixin from '@/mixins/referenceDeletedMixin'
+import deniedLockRetryMixin from '@/mixins/deniedLockRetryMixin'
 import { REFERENCE_DELETED } from '@/utils/referenceDeleted'
 import { lockLostMessageKey, lockDeniedMessageKey } from '@/utils/lockLostMessage'
 import { isLockRejection, isVersionRejection } from '@/utils/lockErrors'
@@ -179,7 +180,7 @@ const bCardFilters = () => import(/* webpackChunkName: "backtotop" */'../tableAc
 export default {
   name: 'editListExtractedData',
   // `foreignRefLocks`: el sondeo de la worksheet sin los locks de esta pestaña.
-  mixins: [tableSearchViewMixin, refLockStateMixin, referenceDeletedMixin],
+  mixins: [tableSearchViewMixin, refLockStateMixin, referenceDeletedMixin, deniedLockRetryMixin],
   props: {
     ui: Object,
     show: Object,
@@ -358,6 +359,11 @@ export default {
       this.staleHiddenPending = this.closingInFlight
       this.rowEditorOpen = true
       this.rowEditorStudy = refId
+      // Abrir otra fila sin que la anterior llegara a `hidden` no puede heredar su motivo.
+      // Acá y no en acquireRowLock: el reintento de #428 pasa por ahí, y limpiar el motivo
+      // mientras espera la respuesta cambiaba el cartel a otro texto por un instante.
+      this.rowLockLostReason = null
+      this.rowLockDeniedReason = null
       this.rowLockPending = true
       this.acquireRowLock(this.rowLockKeyOf(refId)).finally(() => { this.rowLockPending = false })
     },
@@ -381,9 +387,8 @@ export default {
     // param of this view is the list id.
     async acquireRowLock (lockKey) {
       if (!lockKey) return
-      // Abrir otra fila sin que la anterior llegara a `hidden` no puede heredar su motivo.
-      this.rowLockLostReason = null
-      this.rowLockDeniedReason = null
+      // Otra fila, o un reintento que se adelantó: el pendiente ya no corresponde.
+      this.cancelDeniedLockRetry()
       if (!this.permission) {
         this.isRowReadOnly = true
         this.rowLockedBy = null
@@ -399,6 +404,7 @@ export default {
         this.lockedRowRef = lockKey
         this.isRowReadOnly = false
         this.rowLockedBy = null
+        this.rowLockDeniedReason = null
       } else if (result.permissionDenied) {
         // Sin toast: el cartel del modal lo dice y se queda (un evento, un canal).
         this.isRowReadOnly = true
@@ -410,6 +416,8 @@ export default {
         this.rowLockDeniedReason = result.reason || null
         // Estudio borrado: no hay titular que nombrar; el editor se cierra por su canal.
         if (result.reason === REFERENCE_DELETED) return
+        // Si el cartel promete que se destraba solo, que sea cierto (#428).
+        this.scheduleDeniedLockRetry(result.reason, () => this.acquireRowLock(lockKey))
         // Que el padre repida el sondeo ya: `emitRefLocksChanged` sólo se dispara en un
         // acquire exitoso y en el release, así que sin esto los botones de esta fila
         // seguirían invitando al clic hasta el próximo ciclo.
@@ -460,6 +468,7 @@ export default {
       this.removeRef = null
       this.rowEditorOpen = false
       this.rowEditorStudy = null
+      this.cancelDeniedLockRetry()
       this.releaseRowLock()
       this.isRowReadOnly = false
       this.rowLockedBy = null
