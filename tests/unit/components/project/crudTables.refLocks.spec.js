@@ -447,3 +447,98 @@ describe('crudTables.vue — ref-lock de la fila (endpoint B)', () => {
     })
   })
 })
+
+/**
+ * #428: «When they finish, this message will automatically disappear and you will be able
+ * to edit.» El cartel de otra granularidad promete eso, así que el editor vuelve a pedir el
+ * lock solo mientras sigue abierto en esa fila.
+ */
+describe('crudTables.vue — reintento tras negativa por otra granularidad (#428)', () => {
+  // Las promesas no se falsean: alcanzan unas vueltas de microtareas para que asiente el
+  // acquire que dispara el temporizador.
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
+  const DENIED = { success: false, lockedBy: 'Ana', reason: 'locked_at_another_granularity' }
+  const FIELDS = [{ key: 'column_0', label: 'Col 0' }]
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.useFakeTimers()
+  })
+  afterEach(() => jest.useRealTimers())
+
+  async function openDenied (first = DENIED) {
+    LockService.acquireRef.mockResolvedValueOnce(first)
+    const { wrapper } = createWrapper({ renderModals: true })
+    await settle()
+    await wrapper.setData({ dataTable: { id: 'tbl1', fields: FIELDS, items: ROWS } })
+    wrapper.vm.$refs['edit-content-dataTable'] = { show: jest.fn(), hide: jest.fn() }
+    wrapper.vm.addContentDataTable(0)
+    await settle()
+    return wrapper
+  }
+
+  it('cuando la otra persona suelta, el cartel desaparece y la fila queda editable', async () => {
+    const wrapper = await openDenied()
+    expect(wrapper.text()).toContain('lock.locked_at_another_granularity')
+
+    LockService.acquireRef.mockResolvedValueOnce({ success: true })
+    jest.advanceTimersByTime(15000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(2)
+    expect(LockService.acquireRef).toHaveBeenLastCalledWith('proj1', 'R1')
+    expect(wrapper.text()).not.toContain('lock.locked_at_another_granularity')
+    expect(wrapper.vm.isRowReadOnly).toBe(false)
+    wrapper.destroy()
+  })
+
+  it('mientras siga tomado, sigue intentando y el cartel se queda', async () => {
+    const wrapper = await openDenied()
+
+    LockService.acquireRef.mockResolvedValueOnce(DENIED)
+    jest.advanceTimersByTime(15000)
+    await settle()
+    LockService.acquireRef.mockResolvedValueOnce({ success: true })
+    jest.advanceTimersByTime(15000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).not.toContain('lock.locked_at_another_granularity')
+    wrapper.destroy()
+  })
+
+  it('con otro motivo no reintenta: ese cartel no promete nada', async () => {
+    const wrapper = await openDenied({ success: false, lockedBy: 'Ana', reason: 'locked_by_other_user' })
+
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+    wrapper.destroy()
+  })
+
+  it('cerrar el editor corta el reintento', async () => {
+    const wrapper = await openDenied()
+
+    wrapper.vm.onEditModalHidden()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+    wrapper.destroy()
+  })
+
+  it('pasar a otra fila corta el reintento de la anterior', async () => {
+    const wrapper = await openDenied()
+
+    LockService.acquireRef.mockResolvedValueOnce({ success: true })
+    wrapper.vm.addContentDataTable(1)
+    await settle()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(2)
+    expect(LockService.acquireRef).toHaveBeenLastCalledWith('proj1', 'R2')
+    wrapper.destroy()
+  })
+})

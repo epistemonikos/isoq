@@ -300,7 +300,7 @@
     "evicted_granularity": "{user} is editing another part of this study, so this is read-only for now. You can continue as soon as they finish, or in a few minutes if their page closed unexpectedly.",
     "lock_expired": "Your editing lock expired, so this is read-only. Open it again to keep editing.",
     "lock_not_held": "You no longer hold the edit lock on this entry, so your change was not saved. Copy your text, then close and reopen the editor to try again.",
-    "locked_at_another_granularity": "{user} is editing another part of this study, so you cannot open it yet. You will be able to as soon as they finish, or in a few minutes if their page closed unexpectedly.",
+    "locked_at_another_granularity": "{user} is working on this study elsewhere in iSoQ. When they finish, this message will automatically disappear and you will be able to edit.",
     "cerqual_locked_by": "{user} is finishing the GRADE-CERQual assessment of confidence, so this change cannot be applied yet — it would clear their work. Try again in a moment.",
     "evaluating_section": "{user} is assessing {section}",
     "editing_references": "{user} is editing this review finding's references. When they finish, this message will automatically disappear and you will be able to edit.",

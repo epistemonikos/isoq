@@ -142,6 +142,7 @@ import { writeErrorMessageKey, wasOnlyQueued } from '@/utils/writeErrors'
 import _debounce from 'lodash.debounce'
 import editorInactivityMixin from '@/mixins/editorInactivityMixin'
 import referenceDeletedMixin from '@/mixins/referenceDeletedMixin'
+import deniedLockRetryMixin from '@/mixins/deniedLockRetryMixin'
 import { REFERENCE_DELETED } from '@/utils/referenceDeleted'
 import { lockLostMessageKey, lockDeniedNoticeKey } from '@/utils/lockLostMessage'
 import { announcePresence, clearPresence, otherTabActiveOn } from '@/utils/editorPresence'
@@ -153,7 +154,7 @@ export default {
     RefLockConflictModal: () => import('./RefLockConflictModal.vue'),
     InactivityWarning: () => import('@/components/common/InactivityWarning.vue')
   },
-  mixins: [editorInactivityMixin, referenceDeletedMixin],
+  mixins: [editorInactivityMixin, referenceDeletedMixin, deniedLockRetryMixin],
   props: {
     reference: {
       type: Object,
@@ -316,10 +317,23 @@ export default {
       if (!this.localReference) return
       // Nueva sesión de edición: el conflicto que quedó esperando ya no aplica.
       this.pendingConflictRefId = ''
-      const result = await LockService.acquireRef(
-        this.$route.params.id,
-        this.localReference.id
-      )
+      await this.acquireStudyLock(this.localReference.id)
+    },
+    /**
+     * Pide el lock del estudio al abrir y, si el cartel promete que se destraba solo, lo
+     * vuelve a pedir hasta conseguirlo o cerrar (#428).
+     */
+    async acquireStudyLock (refId) {
+      // Un reintento que se adelantó, o un estudio nuevo: el pendiente ya no corresponde.
+      this.cancelDeniedLockRetry()
+      const result = await LockService.acquireRef(this.$route.params.id, refId)
+      // El modal se cerró (o pasó a otro estudio) mientras llegaba la respuesta. Con el
+      // reintento la respuesta puede llegar mucho después de abrir: un lock concedido a
+      // un editor que ya no está quedaría tomado hasta el TTL.
+      if (!this.localReference || this.localReference.id !== refId) {
+        if (result.success) LockService.releaseRef(refId)
+        return
+      }
       this.lockLostReason = null
       this.lockDeniedKey = null
       if (result.success) {
@@ -336,7 +350,13 @@ export default {
         // OfflineIndicator.
         this.isReadOnly = true
         this.lockedByUser = result.permissionDenied ? null : (result.lockedBy || null)
-        if (result.reason !== REFERENCE_DELETED) this.lockDeniedKey = lockDeniedNoticeKey(result)
+        if (result.reason !== REFERENCE_DELETED) {
+          this.lockDeniedKey = lockDeniedNoticeKey(result)
+          // Si el cartel promete que se destraba solo, que sea cierto (#428).
+          if (!result.permissionDenied) {
+            this.scheduleDeniedLockRetry(result.reason, () => this.acquireStudyLock(refId))
+          }
+        }
       }
     },
     referenceDeletedOpenStudy () {
@@ -435,6 +455,7 @@ export default {
     resetModal () {
       clearPresence(this.localReference && this.localReference.id)
       this.stopInactivityWatch()
+      this.cancelDeniedLockRetry()
       const suelta = !this.skipReleaseOnClose
       this.skipReleaseOnClose = false
       // Antes de perder localReference, que es contra lo que compara el guard.

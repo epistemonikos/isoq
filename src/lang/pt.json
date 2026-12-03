@@ -300,7 +300,7 @@
     "evicted_granularity": "{user} está editando outra parte deste estudo, então isto ficou somente leitura. Você poderá continuar assim que a pessoa terminar, ou em alguns minutos se a página dela fechou de repente.",
     "lock_expired": "Seu bloqueio de edição expirou, então isto ficou somente leitura. Abra novamente para continuar editando.",
     "lock_not_held": "Você não tem mais o bloqueio de edição desta entrada, então sua alteração não foi salva. Copie seu texto, feche e abra o editor novamente para tentar de novo.",
-    "locked_at_another_granularity": "{user} está editando outra parte deste estudo, então você ainda não pode abri-lo. Poderá fazê-lo assim que a pessoa terminar, ou em alguns minutos se a página dela fechou de repente.",
+    "locked_at_another_granularity": "{user} está trabalhando neste estudo em outra parte do iSoQ. Quando terminar, esta mensagem desaparecerá automaticamente e você poderá editar.",
     "cerqual_locked_by": "{user} está a terminar a avaliação GRADE-CERQual de confiança, portanto esta alteração ainda não pode ser aplicada — apagaria o trabalho dessa pessoa. Tente novamente num instante.",
     "evaluating_section": "{user} está a avaliar {section}",
     "editing_references": "{user} está editando as referências deste achado de revisão. Quando terminar, esta mensagem desaparecerá automaticamente e você poderá editar.",
