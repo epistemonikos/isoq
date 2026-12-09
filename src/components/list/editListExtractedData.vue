@@ -195,7 +195,11 @@ export default {
       type: Boolean,
       default: false
     },
-    showFilters: Boolean,
+    // Encendido salvo que el padre lo apague (el evidence profile): la Worksheet no lo pasa.
+    showFilters: {
+      type: Boolean,
+      default: true
+    },
     // The worksheet page lets the reader hide this section (`show.selected`). That choice is
     // about the page: a panel that shows the table to assess with passes `false`.
     hideable: {
