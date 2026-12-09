@@ -23,7 +23,7 @@
     <template v-else>
       <template v-if="methAssessments.fields.length">
         <bc-filters v-if="mode === 'edit' && methAssessments.items.length && permission" class="d-print-none"
-          idname="meth-assessments-filter" :tableSettings="methodological_assessments_table_settings"
+          idname="meth-assessments-filter" :tableSettings="methodological_assessments_table_settings" @update:filter="methodological_assessments_table_settings.filter = $event"
           type="meth_assessments" :fields="methAssessments.fields" :items="methAssessments.items" :shown-items="shownItems">
         </bc-filters>
         <!-- #416: sin d-print-none: el PDF también tiene que decir que la tabla está filtrada. -->

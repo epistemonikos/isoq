@@ -18,12 +18,13 @@
                 :label="$t('common.search')">
                 <b-input-group>
                   <b-form-input
-                    v-model="tableSettings.filter"
+                    :value="tableSettings.filter"
+                    @input="onFilterInput"
                     :placeholder="$t('action_table.search_placeholder')"></b-form-input>
                   <b-input-group-append>
                     <b-button
                       :disabled="!tableSettings.filter"
-                      @click="tableSettings.filter = ''">{{ $t('common.clear') }}</b-button>
+                      @click="clearFilter">{{ $t('common.clear') }}</b-button>
                   </b-input-group-append>
                 </b-input-group>
               </b-form-group>
@@ -83,6 +84,13 @@ export default {
     }
   },
   methods: {
+    // El texto de búsqueda es del padre: se le avisa y él lo guarda (sin mutar el prop).
+    onFilterInput: function (value) {
+      this.$emit('update:filter', value)
+    },
+    clearFilter: function () {
+      this.$emit('update:filter', '')
+    },
     orderKeys: function (obj) {
       return Commons.orderKeys(obj)
     },
