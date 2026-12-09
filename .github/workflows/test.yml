@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [develop, master, 'fix/**', 'feature/**']
+    branches: [develop, master, 'fix/**', 'feature/**', 'ci/**']
   pull_request:
   workflow_dispatch:
 
