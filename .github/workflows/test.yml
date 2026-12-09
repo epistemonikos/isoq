@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  push:
+    branches: [develop, master, 'fix/**', 'feature/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '14.21.3' # la de los hosts
+          cache: npm
+      - run: npm ci
+      - run: npx jest --ci
