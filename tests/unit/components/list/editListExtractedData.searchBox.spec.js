@@ -19,7 +19,7 @@ const mountTable = (extra = {}) => mount(editListExtractedData, {
   localVue,
   propsData: {
     ui: {},
-    show: { selected: [] },
+    show: { selected: ['ed'] }, // la Worksheet sólo muestra la sección si el lector la tiene marcada
     mode: 'edit',
     list: { id: 'list1', organization: 'org1' },
     permission: true,
@@ -55,6 +55,7 @@ describe('editListExtractedData — search box', () => {
   it('hides it when the parent turns it off (the evidence profile)', async () => {
     const wrapper = mountTable({ showFilters: false })
     await wrapper.vm.$nextTick()
+    expect(wrapper.find('a[name="extracted-data"]').exists()).toBe(true) // la tabla sí se dibujó
     expect(wrapper.find('input.search-box').exists()).toBe(false)
     wrapper.destroy()
   })
