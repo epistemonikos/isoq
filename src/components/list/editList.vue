@@ -188,8 +188,7 @@ export default {
           chars_of_studies: {
             display_warning: true
           }
-        },
-        showExample: false
+        }
       },
       project: {
         inclusion: '',

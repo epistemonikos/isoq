@@ -22,7 +22,7 @@
     </template>
     <template v-if="!useCamelot && charsOfStudies.fields.length">
       <bc-filters v-if="mode === 'edit' && charsOfStudies.items.length && permission" class="d-print-none"
-        idname="chars-of-studies-filter" :tableSettings="characteristics_studies_table_settings" type="chars_of_studies"
+        idname="chars-of-studies-filter" :tableSettings="characteristics_studies_table_settings" @update:filter="characteristics_studies_table_settings.filter = $event" type="chars_of_studies"
         :fields="charsOfStudies.fields" :items="charsOfStudies.items" :shown-items="shownItems">
       </bc-filters>
       <!-- #416: sin d-print-none: el PDF también tiene que decir que la tabla está filtrada. -->

@@ -19,6 +19,7 @@
         class="d-print-none"
         idname="extracted-data-filter"
         :tableSettings="tableSettings"
+        @update:filter="tableSettings.filter = $event"
         type="extracted_data"
         :fields="modePrintFieldObject"
         :items="localExtractedData.items"
