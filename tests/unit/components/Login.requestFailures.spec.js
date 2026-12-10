@@ -225,6 +225,19 @@ describe('Login — cuenta bloqueada por intentos fallidos', () => {
     expect(text).not.toContain('auth.account_locked')
   })
 
+  it('cambiar el email lo limpia (otra cuenta); cambiar la contraseña no (sigue bloqueada)', async () => {
+    const wrapper = mountWithParams()
+    wrapper.vm.$store.dispatch.mockImplementation(() => Promise.reject(locked(15)))
+    wrapper.vm.login()
+    await flushPromises()
+    wrapper.setData({ password: 'otra' })
+    await flushPromises()
+    expect(visibleAlerts(wrapper).join(' ')).toContain('auth.account_locked')
+    wrapper.setData({ username: 'otra@example.org' })
+    await flushPromises()
+    expect(visibleAlerts(wrapper).join(' ')).not.toContain('auth.account_locked')
+  })
+
   it('un nuevo intento limpia el aviso de bloqueo', async () => {
     const wrapper = mountWithParams()
     wrapper.vm.$store.dispatch.mockImplementationOnce(() => Promise.reject(locked(15)))
