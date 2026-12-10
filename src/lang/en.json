@@ -188,6 +188,7 @@
     "learn_more_camelot": "Learn more about CAMELOT in iSoQ"
   },
   "auth": {
+    "account_locked": "There have been too many failed attempts on this account. For your security, wait {minutes} minutes and try again. If you don't remember your password, you can reset it.",
     "login_error": "The user or password are wrong or doesn't exist. try again.",
     "email": "Email:",
     "password": "Password:",

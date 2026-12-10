@@ -180,3 +180,59 @@ describe('Login — los otros rechazos del servidor', () => {
   })
 })
 
+
+// Tope por cuenta del backend (isoqf_310 fe49e8c): 10 fallos en 15 minutos responden 429
+// `{status: 'too_many_attempts', retry_after_minutes}`. El aviso genérico del 429 dice «espere
+// un minuto», que es el límite por IP; acá la espera es otra y la persona tiene que saberla.
+describe('Login — cuenta bloqueada por intentos fallidos', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  const mountWithParams = () => {
+    const store = { state: Vue.observable({ status: '' }), dispatch: jest.fn() }
+    return shallowMount(Login, {
+      mocks: {
+        $t: (key, params) => params ? `${key} ${JSON.stringify(params)}` : key,
+        $route: { query: {}, hash: '' },
+        $router: { push: jest.fn() },
+        $store: store
+      }
+    })
+  }
+  const locked = (minutes) => Object.assign(new Error('429'), {
+    response: { status: 429, data: { status: 'too_many_attempts', retry_after_minutes: minutes } }
+  })
+
+  it('dice cuántos minutos esperar, con el valor que manda el servidor', async () => {
+    const wrapper = mountWithParams()
+    wrapper.vm.$store.dispatch.mockImplementation(() => Promise.reject(locked(15)))
+    wrapper.vm.login()
+    await flushPromises()
+    const text = visibleAlerts(wrapper).join(' ')
+    expect(text).toContain('auth.account_locked {"minutes":15}')
+    expect(text).not.toContain('common.too_many_attempts')
+    expect(text).not.toContain('auth.login_error')
+  })
+
+  it('sin retry_after_minutes no inventa un número: usa el aviso genérico de 429', async () => {
+    const wrapper = mountWithParams()
+    wrapper.vm.$store.dispatch.mockImplementation(() => Promise.reject(Object.assign(new Error('429'), {
+      response: { status: 429, data: { status: 'too_many_attempts' } }
+    })))
+    wrapper.vm.login()
+    await flushPromises()
+    const text = visibleAlerts(wrapper).join(' ')
+    expect(text).toContain('common.too_many_attempts')
+    expect(text).not.toContain('auth.account_locked')
+  })
+
+  it('un nuevo intento limpia el aviso de bloqueo', async () => {
+    const wrapper = mountWithParams()
+    wrapper.vm.$store.dispatch.mockImplementationOnce(() => Promise.reject(locked(15)))
+    wrapper.vm.login()
+    await flushPromises()
+    wrapper.vm.$store.dispatch.mockImplementationOnce(() => new Promise(() => {}))
+    wrapper.vm.login()
+    await flushPromises()
+    expect(visibleAlerts(wrapper).join(' ')).not.toContain('auth.account_locked')
+  })
+})

@@ -188,6 +188,7 @@
     "learn_more_camelot": "Saiba mais sobre o CAMELOT no iSoQ"
   },
   "auth": {
+    "account_locked": "Houve muitas tentativas sem sucesso nesta conta. Por segurança, aguarde {minutes} minutos e tente novamente. Se não se lembra da sua senha, pode redefini-la.",
     "login_error": "O usuário ou a senha estão incorretos ou não existem. Tente novamente.",
     "email": "E-mail:",
     "password": "Senha:",
