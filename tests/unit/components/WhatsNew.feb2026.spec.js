@@ -32,4 +32,20 @@ describe('WhatsNew: February 2026 publishing requirements', () => {
     expect(en.updates.publish_requirements_desc).toContain('Interactive Summary of Qualitative Findings (iSoQ)')
     expect(en.updates.publish_requirements_desc).toContain('iSoQs on the database have a minimum level')
   })
+
+  // Measured 2026-12-09 on the server: a required property cannot be removed from a public
+  // project (/api/publish answers 400 publish_requirements_not_met); only losing the last
+  // complete finding unpublishes it (unpublish_if_not_publishable). The text says both.
+  const wording = {
+    en: { properties: 'cannot be removed while the project is public', finding: 'no review finding with a complete GRADE-CERQual assessment remains' },
+    es: { properties: 'no se pueden quitar mientras el proyecto sea público', finding: 'no queda ningún hallazgo con una evaluación GRADE-CERQual completa' },
+    pt: { properties: 'não podem ser removidos enquanto o projeto for público', finding: 'não restar nenhum achado com uma avaliação GRADE-CERQual completa' }
+  }
+  for (const [locale, messages] of Object.entries({ en, es, pt })) {
+    it(`${locale}: says what really unpublishes a project`, () => {
+      const desc = messages.updates.publish_requirements_desc
+      expect(desc).toContain(wording[locale].properties)
+      expect(desc).toContain(wording[locale].finding)
+    })
+  }
 })

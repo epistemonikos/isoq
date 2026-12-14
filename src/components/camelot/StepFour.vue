@@ -372,6 +372,7 @@ import { announcePresence, clearPresence, otherTabActiveOn } from '@/utils/edito
 import projectFreshnessMixin from '@/mixins/projectFreshnessMixin'
 import preserveScrollMixin from '@/mixins/preserveScrollMixin'
 import referenceDeletedMixin from '@/mixins/referenceDeletedMixin'
+import deniedLockRetryMixin from '@/mixins/deniedLockRetryMixin'
 import { REFERENCE_DELETED } from '@/utils/referenceDeleted'
 import { lockLostMessageKey, lockDeniedNoticeKey } from '@/utils/lockLostMessage'
 
@@ -388,7 +389,7 @@ function studiesSignature (references) {
 
 export default {
   name: 'StepFour',
-  mixins: [refLockStateMixin, projectFreshnessMixin, preserveScrollMixin, editorInactivityMixin, referenceDeletedMixin],
+  mixins: [refLockStateMixin, projectFreshnessMixin, preserveScrollMixin, editorInactivityMixin, referenceDeletedMixin, deniedLockRetryMixin],
   props: {
     type: {
       type: String,
@@ -1127,6 +1128,8 @@ export default {
      * lock stays put: it is what authorizes the Step 3 fields in the same modal.
      */
     async syncLeafLock (newKey, oldKey) {
+      // Otra celda, o un reintento que se adelantó: el pendiente ya no corresponde.
+      this.cancelDeniedLockRetry()
       if (oldKey) {
         // El orden importa: soltar antes de que la escritura llegue la deja sin permiso.
         await this.settlePendingWrites()
@@ -1135,11 +1138,23 @@ export default {
       if (!newKey || !this.isModalOpen || !this.canEdit) return
 
       const result = await LockService.acquireRef(this.$route.params.id, newKey)
+      // El modal se cerró o pasó a otra celda mientras llegaba la respuesta: marcarla
+      // ahora caería sobre la celda que se muestra, que no es ésta. Con el reintento de
+      // #428 la respuesta puede llegar mucho después de pedirla.
+      // Un lock concedido a esa celda quedaría tomado hasta el TTL: se devuelve.
+      if (!this.isModalOpen || this.activeLeafRef !== newKey) {
+        if (result.success) LockService.releaseRef(newKey)
+        return
+      }
       if (result.success) {
         this.markCellDenied(this.modal.stage, this.selectedMeta, false)
         return
       }
       this.onLeafLockDenied(result)
+      // Si el cartel de la celda promete que se destraba solo, que sea cierto (#428).
+      if (!result.permissionDenied) {
+        this.scheduleDeniedLockRetry(result.reason, () => this.syncLeafLock(newKey, null))
+      }
     },
     /** Adds or clears the read-only mark on one cell, remembering who holds it. */
     markCellDenied (stage, option, denied = true, holder = null, noticeKey = null) {
@@ -1572,6 +1587,7 @@ export default {
       this.onAssessmentModalClosed()
     },
     onAssessmentModalClosed () {
+      this.cancelDeniedLockRetry()
       this.bypassCloseGuard = false
       this.pendingNavigation = null
       this.explanationGuardFocusMeta = null

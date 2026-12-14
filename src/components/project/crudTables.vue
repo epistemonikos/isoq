@@ -354,6 +354,7 @@ import projectFreshnessMixin from '@/mixins/projectFreshnessMixin'
 import preserveScrollMixin from '@/mixins/preserveScrollMixin'
 import refLockStateMixin from '@/mixins/refLockStateMixin'
 import referenceDeletedMixin from '@/mixins/referenceDeletedMixin'
+import deniedLockRetryMixin from '@/mixins/deniedLockRetryMixin'
 import { summarizeImportLocks } from '@/utils/importLockWarning'
 import { templateReferenceMismatch } from '@/utils/templateReferences'
 
@@ -397,7 +398,7 @@ export default {
       default: () => []
     }
   },
-  mixins: [projectFreshnessMixin, preserveScrollMixin, refLockStateMixin, referenceDeletedMixin],
+  mixins: [projectFreshnessMixin, preserveScrollMixin, refLockStateMixin, referenceDeletedMixin, deniedLockRetryMixin],
   components: {
     BackToTop: () => import('@/components/backToTop.vue'),
     draggable: () => import('vuedraggable'),
@@ -1193,6 +1194,7 @@ export default {
         return
       }
       this.rowEditorOpen = false
+      this.cancelDeniedLockRetry()
       if (this.autoSaveDebounced) this.autoSaveDebounced.cancel()
       this.autoSaveStatus = null
       // Release only this row: the tab may legitimately hold other ref locks
@@ -1245,16 +1247,26 @@ export default {
     // editor opens, so the rejection reaches the user before they type, not on save.
     async acquireRowLock (refId) {
       if (!refId) return
+      // Otra fila, o un reintento que se adelantó: el pendiente ya no corresponde.
+      this.cancelDeniedLockRetry()
       if (!this.canEdit) {
         this.isRowReadOnly = true
         this.rowLockedBy = null
         return
       }
       const result = await LockService.acquireRef(this.$route.params.id, refId)
+      // El editor se cerró (o pasó a otra fila) mientras llegaba la respuesta. Con el
+      // reintento de #428 la respuesta puede llegar mucho después de abrir: un lock
+      // concedido a un editor que ya no está quedaría tomado hasta el TTL.
+      if (!this.rowEditorOpen || this.dataTableFieldsModal.editingRefId !== refId) {
+        if (result.success) LockService.releaseRef(refId)
+        return
+      }
       if (result.success) {
         this.lockedRowRef = refId
         this.isRowReadOnly = false
         this.rowLockedBy = null
+        this.rowLockDeniedReason = null
       } else if (result.permissionDenied) {
         // Nobody else holds it — this user's own can_write was revoked. There is
         // no "locked by X" to report.
@@ -1268,6 +1280,8 @@ export default {
         this.rowLockDeniedReason = result.reason || null
         // Sin toast: lo dice el cartel del modal (un evento, un canal). Si el estudio se
         // borró, el editor lo cierra `referenceDeletedMixin` y el aviso es de OfflineIndicator.
+        // Si el cartel promete que se destraba solo, que sea cierto (#428).
+        this.scheduleDeniedLockRetry(result.reason, () => this.acquireRowLock(refId))
       }
     },
     onFieldInput: function () {

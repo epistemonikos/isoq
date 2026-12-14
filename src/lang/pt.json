@@ -188,6 +188,7 @@
     "learn_more_camelot": "Saiba mais sobre o CAMELOT no iSoQ"
   },
   "auth": {
+    "account_locked": "Houve muitas tentativas sem sucesso nesta conta. Por segurança, aguarde {minutes} minutos e tente novamente. Se não se lembra da sua senha, pode redefini-la.",
     "login_error": "O usuário ou a senha estão incorretos ou não existem. Tente novamente.",
     "email": "E-mail:",
     "password": "Senha:",
@@ -300,7 +301,7 @@
     "evicted_granularity": "{user} está editando outra parte deste estudo, então isto ficou somente leitura. Você poderá continuar assim que a pessoa terminar, ou em alguns minutos se a página dela fechou de repente.",
     "lock_expired": "Seu bloqueio de edição expirou, então isto ficou somente leitura. Abra novamente para continuar editando.",
     "lock_not_held": "Você não tem mais o bloqueio de edição desta entrada, então sua alteração não foi salva. Copie seu texto, feche e abra o editor novamente para tentar de novo.",
-    "locked_at_another_granularity": "{user} está editando outra parte deste estudo, então você ainda não pode abri-lo. Poderá fazê-lo assim que a pessoa terminar, ou em alguns minutos se a página dela fechou de repente.",
+    "locked_at_another_granularity": "{user} está trabalhando neste estudo em outra parte do iSoQ. Quando terminar, esta mensagem desaparecerá automaticamente e você poderá editar.",
     "cerqual_locked_by": "{user} está a terminar a avaliação GRADE-CERQual de confiança, portanto esta alteração ainda não pode ser aplicada — apagaria o trabalho dessa pessoa. Tente novamente num instante.",
     "evaluating_section": "{user} está a avaliar {section}",
     "editing_references": "{user} está editando as referências deste achado de revisão. Quando terminar, esta mensagem desaparecerá automaticamente e você poderá editar.",
@@ -1118,7 +1119,7 @@
   "updates": {
     "feb_2026": "Fevereiro 2026",
     "publish_requirements_title": "Requisitos mínimos para publicar na base de dados do iSoQ",
-    "publish_requirements_desc": "Para publicar uma tabela Interactive Summary of Qualitative Findings (iSoQ) na base de dados pública do iSoQ, agora é necessário cumprir critérios mínimos. Os nomes dos autores da revisão, o autor correspondente, o e-mail do autor correspondente e a pergunta da revisão são campos obrigatórios nas Propriedades do projeto. A tabela iSoQ também deve ter pelo menos um achado da revisão com uma avaliação GRADE-CERQual completa. Se informações obrigatórias forem removidas após a publicação na base de dados, o projeto voltará a ser \"privado\" e deixará de ser visível na base de dados. Essas mudanças ajudam a garantir que os iSoQs da base de dados tenham um nível mínimo de transparência e completude.",
+    "publish_requirements_desc": "Para publicar uma tabela Interactive Summary of Qualitative Findings (iSoQ) na base de dados pública do iSoQ, agora é necessário cumprir critérios mínimos. Os nomes dos autores da revisão, o autor correspondente, o e-mail do autor correspondente e a pergunta da revisão são campos obrigatórios nas Propriedades do projeto. A tabela iSoQ também deve ter pelo menos um achado da revisão com uma avaliação GRADE-CERQual completa. Depois de publicado, esses campos obrigatórios não podem ser removidos enquanto o projeto for público. Se não restar nenhum achado com uma avaliação GRADE-CERQual completa, o projeto voltará a ser \"privado\" e deixará de ser visível na base de dados. Essas mudanças ajudam a garantir que os iSoQs da base de dados tenham um nível mínimo de transparência e completude.",
     "feb_2025": "Fevereiro 2025",
     "dec_2024": "Dezembro 2024",
     "may_2024": "Maio 2024",

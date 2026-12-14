@@ -105,3 +105,27 @@ describe('Filters.vue — toCSV follows the search', () => {
     expect(exportTableToXLSX.mock.calls[0][0].items).toEqual(items)
   })
 })
+
+describe('Filters.vue — search box (no prop mutation)', () => {
+  const mountFull = (tableSettings) => require('@vue/test-utils').mount(Filters, {
+    propsData: { ...defaultProps, tableSettings },
+    mocks: { $t: key => key },
+    stubs: ['b-row', 'b-col', 'b-card', 'b-form-group', 'b-input-group', 'b-input-group-append'].reduce((s, n) => ({ ...s, [n]: { template: '<div><slot /></div>' } }), {})
+  })
+
+  it('typing emits update:filter and leaves the parent object untouched', async () => {
+    const settings = { filter: '' }
+    const wrapper = mountFull(settings)
+    wrapper.vm.onFilterInput('smith')
+    expect(wrapper.emitted('update:filter')).toEqual([['smith']])
+    expect(settings.filter).toBe('')
+  })
+
+  it('clear emits an empty filter and leaves the parent object untouched', async () => {
+    const settings = { filter: 'smith' }
+    const wrapper = mountFull(settings)
+    wrapper.vm.clearFilter()
+    expect(wrapper.emitted('update:filter')).toEqual([['']])
+    expect(settings.filter).toBe('smith')
+  })
+})

@@ -34,6 +34,7 @@ module.exports = {
   'services/personalDataExport.js::backendMessageFrom': PARSE,
   'services/presenceService.js::ping': TTL,
   'services/presenceService.js::leave': TTL,
+  'store.js::login': 'Completar el usuario con /auth/user tras un login que ya entró: si falla, la sesión sigue con lo que trajo el login y sólo faltan los flags de admin hasta recargar; avisar asustaría por algo que la persona no puede arreglar.',
   'store.js::getLogginInfo': PARSE + ' (el usuario guardado en localStorage).',
   'utils/Api.js::cacheResponse': CACHE,
   'utils/Api.js::purgeConflictDrafts': 'Sweep of old localStorage drafts nobody reads (#404): with storage blocked there is nothing to sweep, and the person could do nothing differently.',

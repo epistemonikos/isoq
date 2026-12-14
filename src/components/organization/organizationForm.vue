@@ -1,4 +1,6 @@
 <template>
+  <!-- eslint-disable vue/no-mutating-props -- formData es el borrador del padre: ProjectFormModal y
+       propertiesProject leen en vivo lo que se escribe acá (botón OK, confirmación de datos personales). -->
   <div>
     <template v-if="!canEdit">
       <b-row>
@@ -328,6 +330,7 @@
 </template>
 
 <script>
+/* eslint-disable vue/no-mutating-props -- formData es el borrador del padre (ver la plantilla). */
 import Api from '@/utils/Api'
 import Project from '@/utils/project'
 import {

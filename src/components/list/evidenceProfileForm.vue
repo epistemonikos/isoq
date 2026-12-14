@@ -372,14 +372,10 @@
                 label-for="input-cerqual" :state="explanationStateFor('cerqual')">
                 <template slot="label">
                   {{ $t('worksheet.labels.cerqual_explanation_instruction') }}
-                  <a href="#" @click="
-                    ui.showExample
-                      ? (ui.showExample = false)
-                      : (ui.showExample = true)
-                    ">{{ ui.showExample ? $t('worksheet.actions.hide_example') : $t('worksheet.actions.show_example')
+                  <a href="#" @click.prevent="toggleExample">{{ showExample ? $t('worksheet.actions.hide_example') : $t('worksheet.actions.show_example')
                     }}</a>
                   <!-- Add detail about any concerns you identified for the four components into the minimum text provided below. Click <a href="https://implementationscience.biomedcentral.com/articles/10.1186/s13012-017-0689-2/tables/3" target="_blank">here</a> for an example.-->
-                  <div class="mt-2 bg-light text-dark p-1" v-if="ui.showExample">
+                  <div class="mt-2 bg-light text-dark p-1" v-if="showExample">
                     <p class="font-italic">
                       {{ $t('worksheet.labels.example_intro') }}
                     </p>
@@ -849,6 +845,8 @@ export default {
   },
   data () {
     return {
+      // Mostrar el ejemplo de la explicación del CERQual: estado sólo de este formulario.
+      showExample: false,
       // Endpoint A locks the DOCUMENT, so the lock's ref_id is the finding_id. A row of
       // the extracted data table writes through endpoint C with its own lock, held by the
       // table (`editListExtractedData`) at the same time as this one.
@@ -1030,6 +1028,9 @@ export default {
     }
   },
   methods: {
+    toggleExample () {
+      this.showExample = !this.showExample
+    },
     hasDataColumns,
     explanationStateFor: function (domain) {
       const d = this.selectedOptions[domain]

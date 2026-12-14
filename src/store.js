@@ -120,8 +120,28 @@ export const store = new Vuex.Store({
               const loggedUser = parseUserFromResponse(data)
               if (!loggedUser.username) loggedUser.username = user.username
               commit('auth_success', loggedUser)
-              commit('save_promise', Promise.resolve())
-              resolve(response)
+              // El login no trae los flags de privilegio a propósito (backend a5570f7,
+              // `_LOGIN_SAFE_FIELDS`): `superadmin` y `support` sólo llegan por /auth/user.
+              // Sin esto, la guarda de main.js rebotaba /admin y el menú escondía Admin hasta
+              // recargar. Se resuelve DESPUÉS, para que quien navega tras el login ya los vea.
+              Api.post('/auth/user', null)
+                .then(({ data: full }) => {
+                  // Allowlist: sólo una sesión confirmada completa al usuario. Cualquier otra
+                  // cosa (not_logged, error) deja el que trajo el login, que ya es válido.
+                  if (!full || full.status !== 'logged') return
+                  const fullUser = parseUserFromResponse(full)
+                  commit('auth_success', {
+                    ...loggedUser,
+                    ...fullUser,
+                    access_token: loggedUser.access_token || fullUser.access_token,
+                    username: fullUser.username || loggedUser.username
+                  })
+                })
+                .catch(() => {})
+                .then(() => {
+                  commit('save_promise', Promise.resolve())
+                  resolve(response)
+                })
             } else {
               commit('auth_error')
               localStorage.removeItem('token')

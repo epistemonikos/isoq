@@ -245,3 +245,16 @@ describe('evidenceProfileForm.vue — commonGenerateCerqualExplanation()', () =>
     wrapper.destroy()
   })
 })
+
+describe('evidenceProfileForm — CERQual example toggle (no prop mutation)', () => {
+  it('toggles its own showExample and leaves ui untouched', () => {
+    const ui = { showExample: false, methodological_assessments: { display_warning: false, extracted_data: { display_warning: false } }, adequacy: { extracted_data: { display_warning: false }, chars_of_studies: { display_warning: false } }, relevance: { chars_of_studies: { display_warning: false } } }
+    const wrapper = makeWrapper({ ui })
+    expect(wrapper.vm.showExample).toBe(false)
+    wrapper.vm.toggleExample()
+    expect(wrapper.vm.showExample).toBe(true)
+    wrapper.vm.toggleExample()
+    expect(wrapper.vm.showExample).toBe(false)
+    expect(ui.showExample).toBe(false)
+  })
+})

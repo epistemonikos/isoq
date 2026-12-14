@@ -368,3 +368,85 @@ describe('EditReferenceModal.vue', () => {
     })
   })
 })
+
+// #428: el cartel de otra granularidad promete que desaparece solo cuando la otra persona
+// termina; el modal vuelve a pedir el lock mientras siga abierto en ese estudio.
+describe('EditReferenceModal.vue — reintento tras negativa por otra granularidad (#428)', () => {
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
+  const DENIED = { success: false, lockedBy: 'Ana López', reason: 'locked_at_another_granularity' }
+  const notice = w => w.find('[data-testid="reference-readonly-notice"]')
+  let wrapper
+
+  function mountModal () {
+    return shallowMount(EditReferenceModal, {
+      propsData: {
+        reference: { id: 'ref1', authors: ['Smith, J'], publication_year: '2020' },
+        charsData: { id: 'char1', fields: [{ key: 'authors', label: 'Authors' }], items: [] },
+        camelot: { fields: [], categories: [] }
+      },
+      mocks: {
+        $t,
+        $route: { params: { org_id: 'org1', id: 'proj1' } },
+        $bvModal: { show: jest.fn(), hide: jest.fn() },
+        $notify: { success: jest.fn(), error: jest.fn(), warning: jest.fn() }
+      },
+      stubs: {
+        'b-modal': true, 'b-row': true, 'b-col': true, 'b-card': true, 'b-card-body': true,
+        'b-form-textarea': true, 'CustomFieldsManager': true
+      }
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.useFakeTimers()
+    wrapper = mountModal()
+  })
+  afterEach(() => {
+    wrapper.destroy()
+    jest.useRealTimers()
+  })
+
+  it('cuando la otra persona suelta, el cartel desaparece y se puede editar', async () => {
+    LockService.acquireRef.mockResolvedValueOnce(DENIED).mockResolvedValueOnce(DENIED)
+    wrapper.vm.onModalShown()
+    await settle()
+    expect(notice(wrapper).text()).toContain('lock.locked_at_another_granularity')
+
+    jest.advanceTimersByTime(15000)
+    await settle()
+    expect(notice(wrapper).text()).toContain('lock.locked_at_another_granularity')
+
+    LockService.acquireRef.mockResolvedValueOnce({ success: true })
+    jest.advanceTimersByTime(15000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(3)
+    expect(LockService.acquireRef).toHaveBeenLastCalledWith('proj1', 'ref1')
+    expect(notice(wrapper).exists()).toBe(false)
+    expect(wrapper.vm.isReadOnly).toBe(false)
+  })
+
+  it('cerrar el modal corta el reintento', async () => {
+    LockService.acquireRef.mockResolvedValueOnce(DENIED)
+    wrapper.vm.onModalShown()
+    await settle()
+
+    wrapper.vm.resetModal()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+  })
+
+  it('con otro motivo no reintenta', async () => {
+    LockService.acquireRef.mockResolvedValueOnce({ success: false, lockedBy: 'Ana López', reason: 'locked_by_other_user' })
+    wrapper.vm.onModalShown()
+    await settle()
+
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+  })
+})

@@ -449,3 +449,62 @@ describe('editListExtractedData — the row lock while editing in place', () => 
     expect(LockService.releaseRef).toHaveBeenCalledWith('ed1::ed::ref1')
   })
 })
+
+// #428: el cartel de otra granularidad promete que desaparece solo cuando la otra persona
+// termina; la fila vuelve a pedir el lock mientras siga abierta.
+describe('editListExtractedData — reintento tras negativa por otra granularidad (#428)', () => {
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
+  const DENIED = { success: false, lockedBy: 'Ana Pérez', reason: 'locked_at_another_granularity' }
+  afterEach(() => jest.useRealTimers())
+  // Los timers falsos van ANTES de montar: el reintento se programa al abrir la fila, y con
+  // el setTimeout real los tests pasaban sin probar nada. `startEditing` espera con
+  // process.nextTick, que los timers falsos también congelan; acá alcanzan las microtareas.
+  async function openRow () {
+    jest.useFakeTimers()
+    ;({ wrapper } = createWrapper())
+    await settle()
+    await byTestId(wrapper, 'ed-edit-ref1').trigger('click')
+    await settle()
+  }
+
+  it('cuando la otra persona suelta, el cartel desaparece y la fila se puede editar', async () => {
+    LockService.acquireRef.mockResolvedValueOnce(DENIED).mockResolvedValueOnce(DENIED)
+    await openRow()
+    expect(byTestId(wrapper, 'row-readonly-notice').text()).toContain('lock.locked_at_another_granularity')
+
+    jest.advanceTimersByTime(15000)
+    await settle()
+    // Sigue tomado: el cartel no cambia de texto mientras espera.
+    expect(byTestId(wrapper, 'row-readonly-notice').text()).toContain('lock.locked_at_another_granularity')
+
+    LockService.acquireRef.mockResolvedValueOnce({ success: true })
+    jest.advanceTimersByTime(15000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(3)
+    expect(LockService.acquireRef).toHaveBeenLastCalledWith('proj1', 'ed1::ed::ref1')
+    expect(byTestId(wrapper, 'row-readonly-notice').exists()).toBe(false)
+    expect(textarea(wrapper, 'ref1').attributes('disabled')).toBeUndefined()
+  })
+
+  it('cerrar la fila corta el reintento', async () => {
+    LockService.acquireRef.mockResolvedValueOnce(DENIED)
+    await openRow()
+
+    wrapper.vm.resetRowEditor()
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+  })
+
+  it('con otro motivo no reintenta', async () => {
+    LockService.acquireRef.mockResolvedValueOnce({ success: false, lockedBy: 'Ana Pérez', reason: 'locked_by_other_user' })
+    await openRow()
+
+    jest.advanceTimersByTime(60000)
+    await settle()
+
+    expect(LockService.acquireRef).toHaveBeenCalledTimes(1)
+  })
+})

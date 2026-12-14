@@ -22,6 +22,12 @@
                   @dismissed="loginRequestFailed = ''">
                   {{ loginRequestFailed ? $t(loginRequestFailed) : '' }}
                 </b-alert>
+                <!-- Tope por cuenta del servidor (10 fallos en 15 min): dice cuánto esperar. -->
+                <b-alert
+                  :show="accountLockedMinutes > 0"
+                  variant="warning">
+                  {{ $t('auth.account_locked', { minutes: accountLockedMinutes }) }}
+                </b-alert>
                 <b-alert
                   :show="emailNotVerified"
                   variant="warning">
@@ -191,6 +197,8 @@ export default {
       // de `$store.state.status === 'error'`, que el store pone en TODO fallo y antes de
       // rechazar: con el servidor caído, el aviso de credenciales destellaba.
       credentialsRejected: false,
+      // Minutos que pide esperar el tope por cuenta del servidor; 0 = sin aviso.
+      accountLockedMinutes: 0,
       termsAccepted: false,
       agreementParts: AGREEMENT_PARTS,
       noticeParts: NOTICE_PARTS,
@@ -215,6 +223,7 @@ export default {
       this.resendVerificationFailed = ''
       this.loginRequestFailed = ''
       this.credentialsRejected = false
+      this.accountLockedMinutes = 0
     },
     password () {
       this.emailNotVerified = false
@@ -240,6 +249,7 @@ export default {
       this.resendVerificationSent = false
       this.loginRequestFailed = ''
       this.credentialsRejected = false
+      this.accountLockedMinutes = 0
       this.$store
         .dispatch('login', {username, password})
         .then((response) => {
@@ -293,6 +303,10 @@ export default {
           } else if (error && error.response && error.response.data &&
               error.response.data.status === 'invalid_credentials') {
             this.credentialsRejected = true
+          } else if (error && error.response && error.response.data &&
+              error.response.data.status === 'too_many_attempts' &&
+              Number(error.response.data.retry_after_minutes) > 0) {
+            this.accountLockedMinutes = Number(error.response.data.retry_after_minutes)
           } else {
             console.error(error)
             // Cualquier otra cosa es un fallo de la petición, no de credenciales. Es una
